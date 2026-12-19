@@ -57,10 +57,14 @@ for(const action of ['close button','backdrop','Escape'])test(`${action} closes 
   b.$('#mail-drawer-close').onclick();assert.equal(b.intervals.size,0);
 });
 
-test('drawer has one top close control and a shared wrapping mail toolbar',()=>{
+test('drawer pins the account title beside close and retains a shared mail toolbar',()=>{
   const html=fs.readFileSync('public/mail.html','utf8'),css=fs.readFileSync('public/layout.css','utf8');
   const drawer=html.slice(html.indexOf('<section id="mail-section"'),html.indexOf('<div class="mobile-sheet"'));
-  assert.match(drawer,/<div class="mail-drawer-topbar">\s*<button[^>]*id="mail-drawer-close"[^>]*aria-label="关闭邮件抽屉"/);
+  const topbar=drawer.slice(drawer.indexOf('<div class="mail-drawer-topbar">'),drawer.indexOf('<header class="mail-header">'));
+  assert.match(topbar,/<h2 id="mail-title">/);
+  assert.match(topbar,/<button[^>]*id="mail-drawer-close"[^>]*aria-label="关闭邮件抽屉"/);
+  assert.ok(drawer.indexOf('id="mail-title"')<drawer.indexOf('id="mail-drawer-close"'));
+  assert.match(drawer,/<div class="mail-drawer-chrome">/);
   assert.ok(drawer.indexOf('id="mail-drawer-close"')<drawer.indexOf('id="drawer-otp"'));
   assert.doesNotMatch(html+source,/back-btn/);
   assert.equal((html.match(/id="mail-drawer-close"/g)||[]).length,1);

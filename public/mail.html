@@ -207,22 +207,18 @@
 
       <div id="mail-drawer-backdrop" hidden aria-hidden="true"></div>
       <section id="mail-section" class="section">
-        <div class="mail-drawer-topbar">
-          <button class="btn" id="mail-drawer-close" type="button" aria-label="关闭邮件抽屉" title="关闭邮件抽屉"><span aria-hidden="true">×</span></button>
-        </div>
-        <div id="drawer-otp" class="otp-panel" aria-label="最新验证码">
-          <div class="drawer-otp-head"><h3>最新验证码</h3><button class="btn" id="drawer-otp-refresh" type="button">刷新验证码</button></div>
-          <p id="drawer-otp-status" role="status" aria-live="polite">正在查询…</p>
-          <button id="drawer-otp-code" class="big-code otp-big full" type="button" disabled title="点击复制并标记已用">—</button>
-          <p id="drawer-otp-meta"></p><p id="drawer-otp-subject" class="otp-code-subject"></p>
-          <small>自动查询收件箱和垃圾箱最近各 10 封 · 每 10 秒刷新 · 点击码复制并标已用</small>
-        </div>
-        <header class="mail-header">
-          <div>
-            <h2 id="mail-title">邮件列表</h2>
+        <div class="mail-drawer-chrome">
+          <div class="mail-drawer-topbar">
+            <div class="mail-drawer-heading">
+              <span class="mail-drawer-eyebrow">账号邮件</span>
+              <h2 id="mail-title">邮件列表</h2>
+            </div>
+            <button class="btn" id="mail-drawer-close" type="button" aria-label="关闭邮件抽屉" title="关闭邮件抽屉"><span aria-hidden="true">×</span></button>
+          </div>
+          <header class="mail-header">
             <div class="mail-header-meta">
               <span id="mail-subtitle">收件箱</span>
-              <select id="mailbox-switch" class="mailbox-switch">
+              <select id="mailbox-switch" class="mailbox-switch" aria-label="选择邮件箱">
                 <option value="INBOX">收件箱</option>
                 <option value="Junk">垃圾邮箱</option>
               </select>
@@ -230,11 +226,24 @@
                 <span class="refresh-icon" aria-hidden="true">↻</span>
                 <span>刷新</span>
               </button>
-              <button class="btn" id="drawer-compose" type="button">写邮件</button>
+              <button class="btn btn-primary" id="drawer-compose" type="button">写邮件</button>
               <span id="mail-count" role="status"></span>
             </div>
+          </header>
+        </div>
+        <div id="drawer-otp" class="otp-panel" aria-label="最新验证码">
+          <div class="drawer-otp-head"><h3>最新验证码</h3><button class="btn" id="drawer-otp-refresh" type="button">刷新验证码</button></div>
+          <p id="drawer-otp-status" role="status" aria-live="polite">正在查询…</p>
+          <div class="drawer-otp-code-wrap">
+            <button id="drawer-otp-code" class="big-code otp-big full" type="button" disabled title="点击复制并标记已用">—</button>
+            <span class="drawer-otp-copy-hint" aria-hidden="true">点击复制 · 自动标记已用</span>
           </div>
-        </header>
+          <div class="drawer-otp-details">
+            <p id="drawer-otp-meta"></p>
+            <p id="drawer-otp-subject" class="otp-code-subject"></p>
+          </div>
+          <small>自动查询收件箱和垃圾箱最近各 10 封 · 每 10 秒刷新 · 点击码复制并标已用</small>
+        </div>
 
         <div class="table-card">
           <div class="table-wrap">
