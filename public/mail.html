@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>邮箱管理</title>
   <link rel="stylesheet" href="/mail.css">
   <link rel="stylesheet" href="/layout.css">
@@ -52,7 +52,64 @@
 
     <main class="workspace"><button class="btn mobile-nav" id="mobile-nav">☰ 导航</button>
 <section id="domain-section" class="section"><h2>域名邮箱</h2><div class="panel"><label>域名 <select id="domain-select"></select></label><label>前缀 <input id="domain-prefix" placeholder="用途前缀（可选）" maxlength="30"></label><label>随机长度 <input id="domain-length" type="number" min="4" max="24" value="8"></label><label>用途备注 <input id="domain-note" maxlength="256"></label><button class="btn btn-primary" id="domain-create">生成并复制</button><button class="btn" id="domain-refresh">刷新列表</button></div><p id="domain-error" role="status"></p><div id="domain-addresses"></div><button class="btn" id="domain-next">加载更多</button></section>
-<section id="otp-section" class="section"><h2>验证码</h2><div class="otp-panel"><label>选择地址<select id="otp-address"></select></label><button class="btn" id="otp-start">开始轮询（每 10 秒）</button><button class="btn" id="otp-stop">停止</button><p id="otp-state" role="status"></p><div id="otp-code" class="big-code">—</div><button class="btn btn-primary full" id="otp-copy">复制验证码</button><p id="otp-history"></p><div id="otp-records"></div></div></section>
+<section id="otp-section" class="section">
+  <h2>接码</h2>
+  <div class="otp-status" id="otp-status" role="status">
+    <span class="otp-status-dot" id="otp-status-dot"></span>
+    <span id="otp-status-text">正在检查连接…</span>
+    <button class="btn" id="otp-goto-settings" hidden>去设置</button>
+  </div>
+  <div class="otp-panel otp-console">
+    <div class="otp-empty" id="otp-empty" hidden>
+      <p><strong>还没有可接码的地址</strong></p>
+      <p>导入微软邮箱，或配置域名邮箱后一键生成新地址，验证码到了会自动显示在这里。</p>
+      <div class="otp-empty-actions">
+        <button class="btn btn-primary" id="otp-empty-import">导入微软邮箱</button>
+        <button class="btn" id="otp-empty-settings">配置 Worker</button>
+      </div>
+    </div>
+    <div id="otp-main">
+      <label class="otp-field">接码地址
+        <select id="otp-address"></select>
+      </label>
+      <div class="otp-address-actions">
+        <button class="btn" id="otp-copy-address" disabled>复制地址</button>
+        <button class="btn" id="otp-new-address" disabled>＋ 生成新地址</button>
+        <label class="otp-domain-pick" id="otp-domain-pick" hidden>域名
+          <select id="otp-domain"></select>
+        </label>
+      </div>
+      <div class="otp-listen">
+        <button class="btn btn-primary" id="otp-start" disabled>开始监听</button>
+        <button class="btn" id="otp-stop" disabled>停止</button>
+        <label class="otp-interval">间隔
+          <select id="otp-interval">
+            <option value="3">3 秒</option>
+            <option value="5" selected>5 秒</option>
+            <option value="10">10 秒</option>
+            <option value="30">30 秒</option>
+          </select>
+        </label>
+        <label class="otp-sound"><input type="checkbox" id="otp-sound" checked> 新码提示音</label>
+      </div>
+      <p id="otp-state" role="status">未开始监听</p>
+      <div class="otp-code-box" id="otp-code-box">
+        <p class="otp-code-meta" id="otp-code-meta">验证码会显示在这里</p>
+        <div id="otp-code" class="big-code otp-big">—</div>
+        <p class="otp-code-subject" id="otp-code-subject"></p>
+      </div>
+      <button class="btn btn-primary full otp-copy-btn" id="otp-copy" disabled>复制验证码</button>
+    </div>
+  </div>
+  <div class="otp-history-panel">
+    <div class="otp-history-head">
+      <h3>最近收到的码</h3>
+      <button class="btn" id="otp-history-refresh">刷新</button>
+    </div>
+    <p class="hint" id="otp-history-note">域名邮箱取最近 24 小时；微软邮箱为本机监听到的记录。点击一条即复制并标记已用。</p>
+    <div id="otp-records"></div>
+  </div>
+</section>
 <section id="settings-section" class="section"><h2>设置</h2><div id="settings-content">      <section class="side-section">
         <h2>数据管理</h2>
         <button class="btn btn-primary-soft sidebar-btn" id="filter-export-btn">筛选邮箱导出</button>
