@@ -421,7 +421,7 @@
         <td class="seq-cell"><span class="status-dot ${health(item)}" title="${healthLabel[health(item)]}">●</span></td>
         <td class="cell-email" title="${escapeHtml(item.email)}">
           <div class="copy-cell">
-            <span>${escapeHtml(item.email)}</span>
+            <button type="button" class="email-open" data-action="inbox" title="查看此账号的所有邮件">${escapeHtml(item.email)}</button>
             <button class="copy-btn" data-action="copy-email" title="复制邮箱">▣</button>
           </div>
           <small class="refresh-state ${item.refreshStatus === 'failed' ? 'failed' : ''}" title="${escapeHtml(item.refreshError)}">
@@ -438,8 +438,8 @@
         <td class="cell-status" data-label="标记"><select class="row-status" aria-label="标记">${['未用','已用','异常'].map(v => `<option ${v === item.status ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td class="cell-note" data-label="备注" title="${escapeHtml(item.note)}">${item.note ? escapeHtml(item.note) : '<span class="note-empty">暂无备注</span>'}</td>
         <td class="cell-actions">
           <div class="actions">
-            <button class="link-btn" data-action="otp">验证码</button><details><summary>更多</summary><button class="link-btn" data-action="note">备注</button>
             <button class="link-btn" data-action="inbox">查看邮件</button>
+            <details><summary>更多</summary><button class="link-btn" data-action="note">备注</button>
             <button class="link-btn" data-action="compose">写邮件</button>
             <button class="link-btn" data-action="move">移动</button>
             <button class="link-btn danger" data-action="delete">删除</button></details>
@@ -1115,75 +1115,86 @@
     showToast(dropped ? `分组已删除，邮箱已移动到默认分组，其中 ${dropped} 条与默认组同邮箱，已保留刷新更新的一份` : '分组已删除，邮箱已移动到默认分组')
   }
 
-  const showMailSection = () => {
-    $('#mail-section').classList.add('active')
-    updateDrawerOtp()
-  }
+  let mailRequest = null, drawerMailLimit = 50
+  const showMailSection = () => $('#mail-section').classList.add('active')
 
   const showAccountSection = () => {
     $('#mail-section').classList.remove('active')
+    mailRequest?.abort()
+    mailRequest = null
+    stopDrawerOtp()
+    state.currentMailAccount = null
     state.currentMailPage = 1
     state.mailData = []
   }
 
   const mailLimitSetting = () => { const v=localStorage.getItem(CONFIG.MAIL_LIMIT_KEY); return ['10','50','100','all'].includes(v)?v:'50' }
-  const fetchMail = async (params) => {
+  const fetchMail = async (params, signal) => {
     let r
-    try { r = await fetch(CONFIG.API_BASE, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(params), cache:'no-store' }) }
-    catch { throw new Error('网络请求没发出去，请检查连接后重试') }
+    try { r = await fetch(CONFIG.API_BASE, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(params), cache:'no-store', signal }) }
+    catch (error) { if (signal?.aborted) throw error; throw new Error('网络请求没发出去，请检查连接后重试') }
     const text = await r.text()
     let d; try { d = JSON.parse(text) } catch {
       throw new Error(r.status===504||/timeout|timed out/i.test(text) ? '服务端取信超时，邮件多时先在设置里调小获取数量' : `服务端返回了非 JSON（HTTP ${r.status}），函数可能崩了或被平台截断`)
     }
-    if (!r.ok) throw new Error(d.error || `请求失败: ${r.status}`)
+    if (!r.ok) throw Object.assign(new Error(d.error || `请求失败: ${r.status}`), { code: d.code })
     return d
   }
 
-  const loadMailList = (mail, mailbox, notify = false) => {
-    if (!mail.refreshToken || !mail.clientId) {
-      showToast('该邮箱缺少 Client ID 或 Refresh Token')
-      return
-    }
-
-    showLoading()
+  const loadMailList = (mail, mailbox, notify = false, limit = Math.min(200, Number(mailLimitSetting()) || 200)) => {
+    // Open even when credentials are missing so the drawer can explain the failure.
+    const opening = !$('#mail-section').classList.contains('active') || !state.currentMailAccount || emailRecordKey(state.currentMailAccount) !== emailRecordKey(mail)
+    mailRequest?.abort()
+    const request = new AbortController()
+    mailRequest = request
+    drawerMailLimit = Math.max(10, Math.min(200, limit))
     const refreshButton = $('#mail-refresh-btn')
     refreshButton.disabled = true
     refreshButton.classList.add('is-loading')
+    $('#mail-load-more').hidden = true
+    $('#mail-count').textContent = '正在取信…'
     state.currentMailAccount = mail
     state.currentMailbox = mailbox
     state.currentMailPage = 1
+    state.mailData = []
     $('#mail-title').textContent = `${mail.email} 的邮件`
     $('#mail-subtitle').textContent = mailbox === 'Junk' ? '垃圾邮箱' : '收件箱'
     $('#mailbox-switch').value = mailbox
+    showMailSection()
+    if (opening) { $('#mail-section').scrollTop = 0; startDrawerOtp(mail) }
+    $('#mail-pagination-btns').innerHTML = ''
+    $('#mail-table tbody').innerHTML = '<tr><td colspan="4" class="empty">正在取信…</td></tr>'
 
     const params = {
-      refresh_token: mail.refreshToken,
-      client_id: mail.clientId,
-      email: mail.email,
-      mailbox,
-      response_type: 'json',
-      ...(mailLimitSetting() === 'all' ? {} : {limit:Number(mailLimitSetting())}),
-      password: getPassword()
+      refresh_token: mail.refreshToken, client_id: mail.clientId, email: mail.email,
+      mailbox, response_type: 'json', limit: drawerMailLimit, password: getPassword()
     }
-
-    showMailSection()
-    $('#mail-table tbody').innerHTML = '<tr><td colspan="4" class="empty">正在取信…</td></tr>'
-    return fetchMail(params)
-      .then(d => {
-        const limitSetting = mailLimitSetting()
-        const allMail = (Array.isArray(d) ? d : []).sort((a,b)=>new Date(b.date)-new Date(a.date))
-        const limit = Number(limitSetting) || 50
-        state.mailData = limitSetting === 'all' ? allMail : allMail.slice(0, limit)
-        showMailSection()
-        renderMailTable()
-        if (notify) showToast(`刷新完成，共获取 ${state.mailData.length} 封邮件`)
-      })
-      .catch(err => { state.mailData=[]; $('#mail-pagination-btns').innerHTML=''; const td=document.createElement('td'); td.colSpan=4; td.className='empty'; td.textContent='取信失败：'+(err.message||'未知错误')+'（点刷新重试）'; const tr=document.createElement('tr'); tr.append(td); $('#mail-table tbody').replaceChildren(tr); showToast(err.message || '加载失败') })
-      .finally(() => {
-        hideLoading()
-        refreshButton.disabled = false
-        refreshButton.classList.remove('is-loading')
-      })
+    return Promise.resolve().then(() => {
+      request.signal.throwIfAborted()
+      if (!mail.refreshToken || !mail.clientId) throw new Error('该邮箱缺少 Client ID 或 Refresh Token')
+      return fetchMail(params, request.signal)
+    }).then(d => {
+      if (request.signal.aborted || mailRequest !== request) return
+      if (!Array.isArray(d)) throw new Error('邮件数据格式异常')
+      state.mailData = [...d].sort((a,b)=>new Date(b.date)-new Date(a.date)).slice(0, drawerMailLimit)
+      renderMailTable()
+      $('#mail-count').textContent = `已加载 ${state.mailData.length} 封（最多 200 封）`
+      $('#mail-load-more').hidden = state.mailData.length < drawerMailLimit || drawerMailLimit >= 200
+      $('#mail-load-more').textContent = `加载更多（最多 ${Math.min(200, drawerMailLimit + 50)} 封）`
+      if (notify) showToast(`刷新完成，共获取 ${state.mailData.length} 封邮件`)
+    }).catch(err => {
+      if (request.signal.aborted || mailRequest !== request) return
+      state.mailData = []
+      $('#mail-count').textContent = '取信失败，可点击刷新重试'
+      $('#mail-pagination-btns').innerHTML = ''
+      const td = document.createElement('td'); td.colSpan = 4; td.className = 'empty'
+      td.textContent = '取信失败：' + (err.message || '未知错误') + '（点刷新重试）'
+      const tr = document.createElement('tr'); tr.append(td); $('#mail-table tbody').replaceChildren(tr)
+    }).finally(() => {
+      if (mailRequest !== request) return
+      refreshButton.disabled = false
+      refreshButton.classList.remove('is-loading')
+    })
   }
 
   const renderMailTable = () => {
@@ -1302,7 +1313,6 @@
       const item = normalizeItem(getEmailData()[index])
       switch (btn.dataset.action) {
         case 'eye': { const el=btn.parentElement.querySelector('.masked-password'); el.textContent=el.textContent === '••••••••' ? item.password : '••••••••'; break }
-        case 'otp': openOtp('ms:' + emailRecordKey(item)); break
         case 'copy-email':
           copyText(item.email, '邮箱')
           break
@@ -1456,7 +1466,7 @@
     })
     $('#mail-refresh-btn').addEventListener('click', () => {
       if (!state.currentMailAccount) return showToast('请先选择邮箱')
-      loadMailList(state.currentMailAccount, $('#mailbox-switch').value, true)
+      loadMailList(state.currentMailAccount, $('#mailbox-switch').value, true, drawerMailLimit)
     })
     $('#mail-table tbody').addEventListener('click', e => {
       const btn = e.target.closest('button[data-action]')
@@ -1510,6 +1520,7 @@
     $('#health-bar').innerHTML=`<button data-health="" class="${!state.healthFilter?'active':''}">全部 <b>${getEmailData().length}</b></button>`+Object.entries(healthLabel).map(([k,v])=>`<button data-health="${k}" class="${state.healthFilter===k?'active':''}"><span class="status-dot ${k}">●</span> ${v} <b>${getEmailData().filter(i=>health(i)===k).length}</b></button>`).join('')
   }
   function page(name) {
+    showAccountSection()
     stopOtp()
     $$('.section').forEach(el=>el.classList.remove('active')); $(`#${name}-section`).classList.add('active')
     $$('#main-nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===name))
@@ -1573,9 +1584,59 @@
       || text.match(/(\d{4,8})[^\d]{0,16}(?:is your|是您的|是你的)/i)?.[1] || ''
   }
   const newestCodeMail = rows => [...rows].sort((a,b)=>new Date(b.date)-new Date(a.date)).map(mail=>({mail,code:extractCode(mail)})).find(x=>x.code) || null
+  let drawerOtpTimer = null, drawerOtpRequest = null, drawerOtpAccount = null
+  let drawerOtpRecord = null, drawerOtpStatus = '', drawerOtpFailed = false
   function updateDrawerOtp() {
-    const found=newestCodeMail(state.mailData); const code=found?.code||''
-    const root=$('#drawer-otp');root.replaceChildren();const label=document.createElement('p');label.textContent=found?`最近验证码 · ${found.mail.send||''} · ${formatDateTime(found.mail.date)}`:'最近验证码';const b=document.createElement('button');b.className='big-code full';b.textContent=code||'暂无验证码';b.onclick=()=>code&&copyText(code);root.append(label,b)
+    const record = drawerOtpRecord
+    const used = record && otpUsed().has(otpKey(record))
+    const button = $('#drawer-otp-code')
+    button.textContent = record ? groupCode(record.code) : '—'
+    button.disabled = !record
+    button.classList.toggle('used', !!used)
+    $('#drawer-otp-status').textContent = drawerOtpStatus
+    $('#drawer-otp-meta').textContent = record ? `${senderName(record.from)} · ${record.receivedAt ? formatDateTime(record.receivedAt) : '时间未知'} · ${used ? '已用' : '未用'}` : ''
+    $('#drawer-otp-subject').textContent = record?.subject || ''
+    $('#drawer-otp-refresh').textContent = drawerOtpFailed ? '重试验证码' : '刷新验证码'
+    $('#drawer-otp-refresh').disabled = !!drawerOtpRequest
+  }
+  function stopDrawerOtp() {
+    clearInterval(drawerOtpTimer)
+    drawerOtpTimer = null
+    drawerOtpRequest?.abort()
+    drawerOtpRequest = null
+    drawerOtpAccount = null
+    drawerOtpRecord = null
+  }
+  function startDrawerOtp(mail) {
+    stopDrawerOtp()
+    drawerOtpAccount = mail
+    refreshDrawerOtp()
+    drawerOtpTimer = setInterval(() => { if (!document.hidden) refreshDrawerOtp() }, 10000)
+  }
+  async function refreshDrawerOtp() {
+    if (!drawerOtpAccount || drawerOtpRequest || !$('#mail-section').classList.contains('active')) return
+    const request = new AbortController(), mail = drawerOtpAccount
+    drawerOtpRequest = request
+    drawerOtpFailed = false
+    drawerOtpStatus = '正在查询收件箱和垃圾箱最近各 10 封…' + (drawerOtpRecord ? '（显示上次结果）' : '')
+    updateDrawerOtp()
+    try {
+      const result = await fetchMicrosoftOtp(mail, request.signal)
+      if (request.signal.aborted || drawerOtpRequest !== request) return
+      const isNew = result.record && (!drawerOtpRecord || otpKey(result.record) !== otpKey(drawerOtpRecord))
+      drawerOtpRecord = result.record
+      drawerOtpFailed = !!result.error
+      drawerOtpStatus = result.error ? `${result.warning}：${result.error}（可重试）` : result.record ? '已提取最新验证码 · 点击码复制并标已用' : '暂无验证码 · 已查收件箱和垃圾箱最近各 10 封'
+      if (result.record) { otpRemember(result.record); renderOtpRecords() }
+      updateDrawerOtp()
+      if (isNew) notifyNewCode($('#drawer-otp'))
+    } catch (error) {
+      if (request.signal.aborted || drawerOtpRequest !== request) return
+      drawerOtpFailed = true
+      drawerOtpStatus = '查询失败：' + error.message + (drawerOtpRecord ? '（显示上次结果）' : '') + ' · 请重试'
+    } finally {
+      if (drawerOtpRequest === request) { drawerOtpRequest = null; updateDrawerOtp() }
+    }
   }
   // ---- 接码台 ----
   // 域名邮箱历史走后端 otpList（单次窗口上限 24h，见 domain-mail/constants.js），
@@ -1584,8 +1645,8 @@
   const otpJson=(key,fallback)=>{try{return JSON.parse(nativeStorage.getItem(key))??fallback}catch{return fallback}}
   const otpLocalHistory=()=>otpJson('otpLocalHistory',[])
   const otpUsed=()=>new Set(otpJson('otpUsedCodes',[]))
-  const otpKey=r=>r.messageId?`m:${r.messageId}`:`${r.address}|${r.code}|${r.receivedAt||''}`
-  function otpMarkUsed(record){if(!record)return;const used=otpUsed();used.add(otpKey(record));nativeStorage.setItem('otpUsedCodes',JSON.stringify([...used].slice(-500)));renderOtpRecords()}
+  const otpKey=r=>(r.recordKey ? r.recordKey + '|' : '')+(r.messageId?`m:${r.messageId}`:`${r.address}|${r.code}|${r.receivedAt||''}`)
+  function otpMarkUsed(record){if(!record)return;const used=otpUsed();used.add(otpKey(record));nativeStorage.setItem('otpUsedCodes',JSON.stringify([...used].slice(-500)));renderOtpRecords();updateDrawerOtp()}
   function otpRemember(record){
     if(!record?.code)return
     const list=otpLocalHistory().filter(r=>otpKey(r)!==otpKey(record))
@@ -1695,8 +1756,8 @@
     run();otpTimer=setInterval(run,otpIntervalMs());otpTick=setInterval(()=>renderOtpState(),250)
     updateOtpControls();renderOtpState()
   }
-  function notifyNewCode(){
-    const box=$('#otp-code-box');box.classList.remove('otp-flash');void box.offsetWidth;box.classList.add('otp-flash')
+  function notifyNewCode(box=$('#otp-code-box')){
+    box.classList.remove('otp-flash');void box.offsetWidth;box.classList.add('otp-flash')
     navigator.vibrate?.([120,60,120])
     if($('#otp-sound').checked&&otpAudio){
       const t=otpAudio.currentTime
@@ -1714,6 +1775,29 @@
     $('#otp-code-subject').textContent=record?.subject||''
     updateOtpControls()
   }
+  // The drawer and listener share the same mailbox window and extraction.
+  async function fetchMicrosoftOtp(item, signal) {
+    if (!item.clientId || !item.refreshToken) throw new Error('缺少 Client ID 或 Refresh Token')
+    const rows = [], errors = []
+    for (const mailbox of ['INBOX', 'Junk']) {
+      signal?.throwIfAborted()
+      try {
+        const result = await fetchMail({ email: item.email, client_id: item.clientId, refresh_token: item.refreshToken, mailbox, limit: 10, response_type: 'json', password: getPassword() }, signal)
+        if (!Array.isArray(result)) throw new Error('邮件数据格式异常')
+        rows.push(...result)
+      } catch (error) {
+        if (signal?.aborted || error.code === 'token_invalid') throw error
+        errors.push(`${mailbox === 'INBOX' ? '收件箱' : '垃圾箱'}：${error.message}`)
+      }
+    }
+    if (errors.length === 2) throw new Error(errors.join('；'))
+    const found = newestCodeMail(rows)
+    return {
+      record: found ? { code: found.code, address: item.email, recordKey: emailRecordKey(item), from: found.mail.send || found.mail.from, subject: found.mail.subject, receivedAt: found.mail.date, kind: 'ms' } : null,
+      error: errors.join('；'),
+      warning: errors.length ? '仅部分文件夹查询成功，结果可能不完整' : ''
+    }
+  }
   async function pollOtp(epoch) {
     if(otpBusy)return;otpBusy=true
     try {
@@ -1723,14 +1807,9 @@
         if(d.code)record={code:d.code,address:d.recipient||value.slice(7),from:d.from,subject:d.subject,receivedAt:d.receivedAt,messageId:d.messageId,kind:'domain'}
       } else {
         const item=getEmailData().find(i=>'ms:'+emailRecordKey(i)===value);if(!item)throw new Error('请选择地址')
-        const settled=await Promise.allSettled(['INBOX','Junk'].map(mailbox=>fetchMail({email:item.email,client_id:item.clientId,refresh_token:item.refreshToken,mailbox,limit:10,response_type:'json',password:getPassword()})))
-        const ok=settled.filter(x=>x.status==='fulfilled')
-        if(!ok.length)throw settled[0].reason
-        otpNote=ok.length<2?'垃圾箱没查成，只看了收件箱':''
-        const rows=ok.flatMap(x=>Array.isArray(x.value)?x.value:[])
-        const found=newestCodeMail(rows)
-        if(found)record={code:found.code,address:item.email,from:found.mail.send||found.mail.from,subject:found.mail.subject,receivedAt:found.mail.date,kind:'ms'}
-        else otpNote=rows.length?`查了最近 ${rows.length} 封（含垃圾箱），还没验证码`:'收件箱和垃圾箱都是空的'
+        const result=await fetchMicrosoftOtp(item)
+        record=result.record
+        otpNote=result.error || (record ? '' : '已查收件箱和垃圾箱最近各 10 封，暂无验证码')
       }
       if(epoch!==otpEpoch)return
       otpLastCheck=Date.now()
@@ -1825,6 +1904,14 @@
     $('#side-groups').onclick=e=>{const b=e.target.closest('[data-group]');if(!b)return;page('account');$('#group-filter').value=b.dataset.group;$('#group-filter').dispatchEvent(new Event('change'))}
     $('#health-bar').onclick=e=>{const b=e.target.closest('[data-health]');if(!b)return;state.healthFilter=b.dataset.health;state.currentPage=1;renderTable()}
     $('#import-open').onclick=()=>openModal('import-modal')
+    $('#drawer-otp-refresh').onclick=()=>refreshDrawerOtp()
+    $('#drawer-otp-code').onclick=async()=>{
+      const record=drawerOtpRecord
+      if(!record)return
+      try { await copyText(record.code,'验证码'); otpMarkUsed(record) }
+      catch(error) { showToast('复制失败：'+error.message) }
+    }
+    $('#mail-load-more').onclick=()=>{if(state.currentMailAccount)return loadMailList(state.currentMailAccount,state.currentMailbox,false,Math.min(200,drawerMailLimit+50))}
     $('#drawer-compose').onclick=()=>state.currentMailAccount&&openComposeModal(state.currentMailAccount)
     $('#domain-refresh').onclick=safeRun(loadDomains);$('#domain-select').onchange=safeRun(()=>loadAddresses());$('#domain-next').onclick=safeRun(()=>loadAddresses(true))
     $('#domain-create').onclick=safeRun(async()=>{const address=await createDomainAddress({domain:$('#domain-select').value,prefix:$('#domain-prefix').value,length:$('#domain-length').value,note:$('#domain-note').value});await copyText(address,'地址');await loadAddresses()})
@@ -1865,7 +1952,7 @@
     if($('#vps-controls'))$('#settings-content').append($('#vps-controls'))
     const login=document.createElement('button');login.className='btn';login.textContent='登录设置';login.onclick=openAccessSettingsModal;if(!window.vps.isVps())$('#settings-content').append(login)
     $('#backup-out').onclick=safeRun(exportBackup);$('#backup-in').onclick=()=>$('#backup-file').click();$('#backup-file').onchange=safeRun(async e=>{await restoreBackup(e.target.files[0]);e.target.value=''})
-    document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#mail-section').classList.remove('active')});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopOtp()});updateBackupReminder();renderSidebar()
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')showAccountSection()});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopOtp()});updateBackupReminder();renderSidebar()
   }
 
   const init = async () => {

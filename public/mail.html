@@ -165,7 +165,8 @@
           </div>
         </header>
 
-        <div id="health-bar" class="health-bar"></div><div class="table-card email-table-card" id="email-table-card">
+        <div id="health-bar" class="health-bar"></div>
+        <div class="table-card email-table-card" id="email-table-card">
           <div class="table-wrap">
             <table class="table" id="email-table">
               <colgroup id="email-table-columns">
@@ -201,7 +202,13 @@
       </section>
 
       <section id="mail-section" class="section">
-        <div id="drawer-otp" class="otp-panel"></div><button class="btn" id="drawer-compose">写邮件</button><header class="mail-header">
+        <div id="drawer-otp" class="otp-panel" aria-label="最新验证码">
+          <div class="drawer-otp-head"><h3>最新验证码</h3><button class="btn" id="drawer-otp-refresh" type="button">刷新验证码</button></div>
+          <p id="drawer-otp-status" role="status" aria-live="polite">正在查询…</p>
+          <button id="drawer-otp-code" class="big-code otp-big full" type="button" disabled title="点击复制并标记已用">—</button>
+          <p id="drawer-otp-meta"></p><p id="drawer-otp-subject" class="otp-code-subject"></p>
+          <small>自动查询收件箱和垃圾箱最近各 10 封 · 每 10 秒刷新 · 点击码复制并标已用</small>
+        </div><button class="btn" id="drawer-compose">写邮件</button><header class="mail-header">
           <button class="btn" id="back-btn">返回</button>
           <div>
             <h2 id="mail-title">邮件列表</h2>
@@ -234,6 +241,8 @@
             </table>
           </div>
           <footer class="pagination-wrap">
+            <span id="mail-count" role="status"></span>
+            <button class="btn" id="mail-load-more" type="button" hidden>加载更多邮件</button>
             <div class="pagination" id="mail-pagination-btns"></div>
           </footer>
         </div>
