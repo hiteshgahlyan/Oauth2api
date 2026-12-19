@@ -43,7 +43,7 @@
       </button>
 
       <nav id="main-nav" aria-label="主导航">
-        <button data-page="account" class="active">微软邮箱</button><button data-page="domain">域名邮箱</button><button data-page="otp">验证码</button><button data-page="settings">设置</button>
+        <button data-page="account" class="active"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span>微软邮箱</span></button><button data-page="domain"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a2.5 2.5 0 0 0 5 0v-1a9 9 0 1 0-3.6 7.2"/></svg><span>域名邮箱</span></button><button data-page="otp"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15" r="1.6"/></svg><span>验证码</span></button><button data-page="settings"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.65 0-1.27.4-1.51 1z"/></svg><span>设置</span></button>
       </nav><h2 class="side-label">邮箱分组</h2><div id="side-groups"></div>
       <div class="backup-tools"><p id="backup-reminder">尚未备份</p><button class="btn" id="backup-out">加密备份</button><button class="btn" id="backup-in">恢复备份</button><input type="file" id="backup-file" hidden accept=".json"></div>
     </aside>
@@ -136,6 +136,11 @@
 <div class="panel" id="worker-settings"><h3>Worker 连接</h3><p>Vercel 模式将地址和长期管理员 Token 保存在 localStorage。同源脚本、浏览器扩展或设备使用者可能读取 Token，并在浏览器外访问全部域名邮件、验证码及修改备注。仅在可信设备使用；仔细核对 HTTPS 地址，验证时 Token 会发送到该地址。泄露后请立即在 Worker 端轮换。</p><label>Worker HTTPS Origin<input id="worker-origin" placeholder="https://worker.example.com"></label><label>管理员 Token<input type="password" id="worker-token" autocomplete="off"></label><button class="btn" id="worker-save">保存并测试</button></div></div></section>
       <section id="account-section" class="section active">
         <header class="topbar">
+          <div class="mobile-page-head">
+            <h2>微软邮箱</h2>
+            <button class="mobile-more-btn" id="mobile-more" type="button" aria-label="更多操作" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+          </div>
+          <label class="mobile-select-all" id="mobile-select-all-slot" title="全选当前筛选"></label>
           <div class="search-control">
             <span>⌕</span>
             <input id="search-input" type="text" placeholder="搜索邮箱地址...">
@@ -154,8 +159,10 @@
           </div>
 
           <div class="batch-actions">
+            <span class="batch-count" id="batch-count"></span>
             <button class="btn btn-primary" id="batch-move-btn" disabled>批量移动</button>
             <button class="btn btn-danger" id="batch-delete-btn" disabled>批量删除</button>
+            <button class="batch-clear" id="batch-clear" type="button" aria-label="清空勾选">×</button>
           </div>
         </header>
 
@@ -232,6 +239,15 @@
           </footer>
         </div>
       </section>
+      <div class="mobile-sheet" id="mobile-more-sheet" hidden role="dialog" aria-modal="true" aria-label="更多操作">
+        <div class="sheet-backdrop" data-sheet-close></div>
+        <div class="sheet-panel">
+          <div class="sheet-handle"></div>
+          <h3>更多操作</h3>
+          <div id="mobile-more-items"></div>
+          <button class="btn sheet-cancel" type="button" data-sheet-close>取消</button>
+        </div>
+      </div>
     </main>
   </div>
 
