@@ -2,3 +2,150 @@
 @media(max-width:800px){.sidebar{display:none;position:fixed;left:0;top:48px;height:calc(100dvh - 48px);z-index:90;box-shadow:10px 0 40px #17243b22}.nav-open .sidebar{display:flex}.mobile-nav{display:block;margin-bottom:18px}.workspace{padding:14px;width:100%}.app-shell{display:block}.topbar-controls{flex-wrap:wrap}.search-control{width:100%}.otp-panel{padding:16px}.otp-panel .btn{width:100%;padding:16px;margin-top:10px}.big-code{font-size:40px}.panel{display:grid}.health-bar{gap:6px}.health-bar button{padding:10px}.table-wrap{overflow:auto}#email-table{min-width:970px}#settings-content{width:100%}}
 
 .app-shell{display:flex;background:#fafbfc}.workspace{overflow:auto}.sidebar{flex-shrink:0}.topbar{flex-shrink:0}.health-bar{flex-shrink:0}.email-table-card{flex-shrink:0}#email-table .actions details .link-btn{display:none}#email-table .actions details[open] .link-btn{display:block}#email-table .actions details[open]{position:absolute;padding:12px;box-shadow:0 4px 20px #17243b22;border:1px solid #e5e7eb;border-radius:10px}.address-row small{width:100%;color:#747b89}.panel p{width:100%}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #818cf8;outline-offset:2px}@media(max-width:800px){.app-shell{display:block}.workspace{height:100dvh}}
+
+/* ===== 接码台（桌面+手机共用） ===== */
+.otp-status{display:flex;align-items:center;gap:10px;max-width:640px;padding:12px 16px;margin:0 0 14px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;font-size:14px;color:#424b5c}
+.otp-status-dot{width:10px;height:10px;border-radius:50%;background:#c3c9d4;flex:none}
+.otp-status-dot.ok{background:#22a675;box-shadow:0 0 0 4px #22a67522}
+.otp-status-dot.bad{background:#dba043;box-shadow:0 0 0 4px #dba04322}
+.otp-status .btn{margin-left:auto;flex:none}
+.otp-console{max-width:640px}
+.otp-field select{width:100%}
+.otp-address-actions,.otp-listen{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-top:12px}
+.otp-domain-pick select,.otp-interval select{padding:8px}
+.otp-sound{display:flex!important;grid-auto-flow:column;align-items:center;gap:6px;font-size:14px;color:#5b6473;padding-bottom:8px}
+#otp-state{font-size:14px;color:#5b6473;margin:14px 0 8px;min-height:20px}
+.otp-code-box{background:#f5f6ff;border-radius:12px;padding:16px 12px 12px;text-align:center}
+.otp-code-meta{margin:0;font-size:14px;color:#5b6473}
+.otp-big{background:none;padding:8px 4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:52px;font-weight:700;letter-spacing:4px}
+.otp-code-subject{margin:0;font-size:13px;color:#8a91a0;overflow-wrap:anywhere}
+@keyframes otpFlash{0%{background:#c7d2fe;transform:scale(1.015)}100%{background:#f5f6ff;transform:scale(1)}}
+.otp-flash{animation:otpFlash 1.1s ease-out}
+.otp-copy-btn{min-height:52px;font-size:17px;font-weight:650}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.otp-empty p{margin:0 0 8px;color:#5b6473;line-height:1.6}
+.otp-empty-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.otp-history-panel{max-width:640px}
+.otp-history-head{display:flex;align-items:center;justify-content:space-between}
+.otp-history-head h3{font-size:17px;margin:8px 0}
+.otp-record{display:grid;grid-template-columns:auto 1fr auto;gap:2px 14px;width:100%;text-align:left;background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:12px 16px;margin:8px 0;cursor:pointer;font:inherit;align-items:center}
+.otp-record:hover{border-color:#c7d2fe}
+.otp-record-code{grid-row:1/3;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:22px;font-weight:700;color:#4f46e5;letter-spacing:1px}
+.otp-record-meta{font-size:14px;color:#424b5c}
+.otp-record-addr{font-size:13px;color:#8a91a0;overflow-wrap:anywhere}
+.otp-record-tag{grid-row:1/3;font-size:12px;padding:3px 9px;border-radius:99px;background:#e6f6f0;color:#14805e}
+.otp-record.used{opacity:.55}
+.otp-record.used .otp-record-tag{background:#eef0f4;color:#8a91a0}
+.otp-records-empty{color:#8a91a0;font-size:14px;line-height:1.6}
+
+/* ===== 手机端 ≤768px：底部导航 + 单列 + 表格变卡片 ===== */
+@media(max-width:768px){
+  html{-webkit-text-size-adjust:100%}
+  body{font-size:15px}
+  .app-shell{display:block}
+  /* 侧栏本体收起，只留主导航变底部栏；分组在账号页顶部筛选里，备份由 JS 搬去设置页 */
+  .sidebar{display:contents}
+  .sidebar>*:not(#main-nav){display:none}
+  .mobile-nav{display:none!important}
+  #main-nav{position:fixed;left:0;right:0;bottom:0;z-index:100;display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:0;background:#fff;border-top:1px solid #e5e7eb;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+  #main-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;padding:6px 2px;font-size:13px;text-align:center;border-radius:10px}
+  #main-nav button::before{font-size:20px;line-height:1}
+  #main-nav button[data-page=account]::before{content:"✉"}
+  #main-nav button[data-page=domain]::before{content:"◎"}
+  #main-nav button[data-page=otp]::before{content:"＃"}
+  #main-nav button[data-page=settings]::before{content:"⚙"}
+  #main-nav button.active{font-weight:700}
+  .workspace{padding:14px 12px calc(84px + env(safe-area-inset-bottom));height:auto;overflow:visible;width:100%}
+  h2{font-size:20px;margin:6px 0 14px}
+  /* 触控与字号 */
+  .btn,button.link-btn,summary{min-height:44px}
+  .btn{padding:10px 14px;font-size:15px}
+  input,select,textarea{font-size:16px!important;min-height:44px}
+  input[type=checkbox]{min-height:0;width:22px;height:22px;flex:none}
+  .icon-btn{min-width:44px;min-height:44px;font-size:22px}
+  .copy-btn{min-width:40px;min-height:40px}
+  /* 账号页工具条单列排 */
+  .topbar{display:grid;gap:10px}
+  .search-control{width:100%}
+  .search-control input{width:100%}
+  .topbar-controls{display:flex;flex-wrap:wrap;gap:8px}
+  .topbar-controls .btn{flex:1 1 auto}
+  .topbar-controls .inline-field{flex:1 1 100%;display:grid;gap:4px}
+  .topbar-controls select{width:100%;height:48px}
+  .batch-actions{display:flex;gap:8px}
+  .batch-actions .btn{flex:1}
+  .record-count{width:100%;font-size:13px}
+  .health-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .health-bar button{padding:10px 2px;font-size:13px;min-height:48px}
+  /* 表格变卡片 */
+  .table-card{margin:0;padding:0;border:0;background:none}
+  .table-wrap{overflow:visible}
+  #email-table,#mail-table{display:block;min-width:0!important;width:100%!important;border:0}
+  #email-table thead,#mail-table thead,#email-table colgroup{display:none}
+  #email-table tbody,#mail-table tbody{display:grid;gap:10px}
+  #email-table tr,#mail-table tr{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;background:#fff;border:1px solid #e5e7eb;border-radius:12px;padding:14px}
+  #email-table td,#mail-table td{display:block;height:auto;padding:0;border:0;font-size:14px;min-width:0}
+  #email-table .check-col{grid-area:1/1}
+  #email-table .seq-cell{grid-area:1/3;text-align:right}
+  #email-table .cell-email{grid-area:1/2;font-weight:650;font-size:15px;overflow-wrap:anywhere}
+  #email-table td[data-label],#mail-table td[data-label]{grid-column:1/4;display:flex;align-items:center;gap:10px;color:#424b5c}
+  #email-table td[data-label]::before,#mail-table td[data-label]::before{content:attr(data-label);flex:none;width:36px;font-size:13px;color:#8a91a0}
+  #email-table .cell-note{overflow-wrap:anywhere}
+  #email-table .row-status{width:auto;min-width:96px;min-height:44px;font-size:16px}
+  #email-table .cell-actions{grid-column:1/4;border-top:1px solid #eef0f4;padding-top:10px;margin-top:4px}
+  #email-table .actions{display:flex;gap:8px;flex-wrap:wrap;white-space:normal}
+  #email-table .actions .link-btn{flex:1;border:1px solid #e2e5eb;border-radius:10px;background:#fff;padding:10px;font-size:15px}
+  #email-table .actions [data-action=otp]{background:#eef2ff;color:#4f46e5;font-weight:700;border-color:#c7d2fe}
+  #email-table .actions details{flex:1}
+  #email-table .actions summary{display:grid;place-items:center;border:1px solid #e2e5eb;border-radius:10px;min-height:44px}
+  #email-table .actions details[open]{position:static;box-shadow:none;border:0;padding:0}
+  #email-table .actions details[open] .link-btn{display:block;width:100%;margin-top:6px}
+  #email-table td.empty,#mail-table td.empty{grid-column:1/4;text-align:center;color:#8a91a0;padding:24px 0}
+  #mail-table .cell-subject{grid-column:1/4;font-weight:650;font-size:15px;overflow-wrap:anywhere;order:-1}
+  #mail-table td:last-child{grid-column:1/4}
+  #mail-table .link-btn{width:100%;border:1px solid #e2e5eb;border-radius:10px;padding:10px}
+  .pagination-wrap{flex-wrap:wrap;gap:8px;padding:14px 2px}
+  .pagination button{min-width:44px;min-height:44px}
+  /* 弹窗/抽屉全屏 */
+  .modal-overlay{padding:0;align-items:stretch}
+  .modal,.modal-narrow,.modal-wide{width:100%;max-height:none;height:100dvh;border-radius:0}
+  .modal-body{overflow:auto;flex:1}
+  .modal-footer{display:flex;gap:10px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .modal-footer .btn{flex:1;min-height:50px}
+  .group-drawer{width:100%!important;max-width:none}
+  #mail-section.active{width:100%;padding:16px 12px calc(24px + env(safe-area-inset-bottom))}
+  .domain-drawer{width:100%;padding:16px 12px}
+  .mail-header{flex-wrap:wrap;gap:10px}
+  .mail-header-meta{flex-wrap:wrap}
+  /* 域名页与设置页 */
+  .panel{display:grid;gap:12px;padding:16px}
+  .panel .btn{width:100%;min-height:50px}
+  .address-row{display:grid;gap:8px;padding:14px}
+  .address-row strong{overflow-wrap:anywhere}
+  .address-row .btn{min-height:48px}
+  #domain-next{width:100%}
+  #settings-content{display:grid;gap:14px}
+  #settings-content .btn{min-height:48px}
+  .backup-tools{margin:0;padding:16px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;font-size:14px}
+  .backup-tools .btn{width:100%;margin-top:8px}
+  .access-card{width:calc(100vw - 32px)}
+  /* 接码台手机 */
+  .otp-status,.otp-console,.otp-history-panel{max-width:none}
+  .otp-panel{padding:16px}
+  .otp-address-actions .btn,.otp-listen .btn{flex:1;min-height:50px}
+  .otp-interval{flex:1}
+  .otp-sound{width:100%;padding:4px 0}
+  .otp-big{font-size:46px}
+  .otp-record{padding:14px}
+  #toast{left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));text-align:center}
+}
+@media(max-width:768px){
+  .table-card{min-height:0}
+  .table-wrap{border:0}
+  .topbar{padding:0 0 14px}
+  .search-control{height:auto;min-height:50px}
+  .search-control input{height:48px}
+  #batch-refresh-token-btn,#top-export-btn{height:auto;min-height:48px}
+  .otp-panel .btn{margin-top:0}
+  .otp-copy-btn{margin-top:12px!important}
+}
