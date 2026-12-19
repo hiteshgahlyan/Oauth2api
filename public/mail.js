@@ -389,6 +389,9 @@
     const count = selectedVisibleIndexes().length
     $('#batch-move-btn').disabled = count === 0
     $('#batch-delete-btn').disabled = count === 0
+    // 手机端：没勾选时批量条完全不占位，勾选后才浮出来（CSS 看这个 class）
+    document.body.classList.toggle('has-selection', count > 0)
+    const batchCount = $('#batch-count'); if (batchCount) batchCount.textContent = `已选 ${count}`
   }
 
   const renderTable = () => {
@@ -399,10 +402,12 @@
     const start = (state.currentPage - 1) * state.itemsPerPage
     const pageData = filtered.slice(start, start + state.itemsPerPage)
 
-    $('#record-count').textContent = `${filtered.length} 条记录`
+    $('#record-count').textContent = `${filtered.length} 条`
 
     if (pageData.length === 0) {
-      tbody.innerHTML = '<tr><td colspan="8" class="empty">暂无数据</td></tr>'
+      tbody.innerHTML = getEmailData().length
+        ? '<tr><td colspan="8" class="empty"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><p>没有符合条件的邮箱</p><button class="btn" data-action="clear-filters">清除筛选</button></div></td></tr>'
+        : '<tr><td colspan="8" class="empty"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><p>还没有邮箱，导入后就能在这里接码</p><button class="btn btn-primary" data-action="empty-import">导入邮箱</button></div></td></tr>'
       renderPagination()
       updateSelectAllState()
       updateBatchButtons()
@@ -1233,6 +1238,8 @@
     $('#email-table tbody').addEventListener('click', e => {
       const btn = e.target.closest('button[data-action]')
       if (!btn) return
+      if (btn.dataset.action === 'empty-import') return openModal('import-modal')
+      if (btn.dataset.action === 'clear-filters') { state.searchKeyword=''; state.healthFilter=''; state.groupFilter='all'; state.selectedItems=[]; state.currentPage=1; $('#search-input').value=''; $('#group-filter').value='all'; return renderTable() }
       const index = Number(btn.closest('tr').dataset.index)
       const item = normalizeItem(getEmailData()[index])
       switch (btn.dataset.action) {
@@ -1442,7 +1449,7 @@
   function renderSidebar() {
     const root=$('#side-groups'); if(!root)return
     root.innerHTML=['all',...getGroups()].map(g=>`<button data-group="${escapeHtml(g)}" class="${state.groupFilter===g?'active':''}">${escapeHtml(g==='all'?'全部邮箱':g)} <span>${getEmailData().filter(i=>g==='all'||i.group===g).length}</span></button>`).join('')
-    $('#health-bar').innerHTML=`<button data-health="">全部 ${getEmailData().length}</button>`+Object.entries(healthLabel).map(([k,v])=>`<button data-health="${k}" class="${state.healthFilter===k?'active':''}"><span class="status-dot ${k}">●</span> ${v} ${getEmailData().filter(i=>health(i)===k).length}</button>`).join('')
+    $('#health-bar').innerHTML=`<button data-health="" class="${!state.healthFilter?'active':''}">全部 <b>${getEmailData().length}</b></button>`+Object.entries(healthLabel).map(([k,v])=>`<button data-health="${k}" class="${state.healthFilter===k?'active':''}"><span class="status-dot ${k}">●</span> ${v} <b>${getEmailData().filter(i=>health(i)===k).length}</b></button>`).join('')
   }
   function page(name) {
     stopOtp()
@@ -1750,7 +1757,7 @@
   }
   function updateBackupReminder(){const date=nativeStorage.getItem('mailLastBackup');$('#backup-reminder').textContent=date?'上次备份 '+new Date(date).toLocaleDateString():'尚未备份 · 建议定期导出'}
   function initLayout() {
-    $('#main-nav').onclick=e=>{if(e.target.dataset.page)page(e.target.dataset.page)}
+    $('#main-nav').onclick=e=>{const b=e.target.closest('[data-page]');if(b)page(b.dataset.page)}
     $('#mobile-nav').onclick=()=>document.body.classList.toggle('nav-open')
     $('#side-groups').onclick=e=>{const b=e.target.closest('[data-group]');if(!b)return;page('account');$('#group-filter').value=b.dataset.group;$('#group-filter').dispatchEvent(new Event('change'))}
     $('#health-bar').onclick=e=>{const b=e.target.closest('[data-health]');if(!b)return;state.healthFilter=b.dataset.health;state.currentPage=1;renderTable()}
@@ -1775,8 +1782,21 @@
     })
     // 手机上侧栏收起后，备份入口搬到设置页；桌面恢复原位
     const backupTools=$('.backup-tools'),sidebar=$('.sidebar'),mobileMq=matchMedia('(max-width:768px)')
-    const placeBackup=()=>{if(mobileMq.matches)$('#settings-content').append(backupTools);else sidebar.append(backupTools)}
-    mobileMq.addEventListener?.('change',placeBackup);placeBackup()
+    // 手机布局只搬节点不复制逻辑：低频操作进「⋯」抽屉、全选框挪到筛选行，
+    // 每个节点留一个注释占位，回到桌面宽度原样塞回去，id 和已绑事件都不动。
+    const sheet=$('#mobile-more-sheet')
+    const movers=[...['group-manage-btn','batch-refresh-token-btn','top-export-btn','clear-selected'].map(id=>({el:$('#'+id),to:$('#mobile-more-items')})),{el:$('#select-all'),to:$('#mobile-select-all-slot')}]
+    movers.forEach(m=>{m.home=document.createComment('desktop-home');m.el.before(m.home)})
+    const closeSheet=()=>{sheet.hidden=true}
+    const placeMobile=()=>{
+      if(mobileMq.matches){$('#settings-content').append(backupTools);movers.forEach(m=>m.to.append(m.el))}
+      else{sidebar.append(backupTools);movers.forEach(m=>m.home.after(m.el));closeSheet()}
+    }
+    mobileMq.addEventListener?.('change',placeMobile);placeMobile()
+    $('#mobile-more').onclick=()=>{sheet.hidden=false}
+    sheet.addEventListener('click',e=>{if(e.target.closest('[data-sheet-close]')||e.target.closest('#mobile-more-items button'))closeSheet()})
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()})
+    $('#batch-clear').onclick=()=>$('#clear-selected').click()
     $('#worker-settings').hidden=window.vps.isVps();$('#worker-origin').value=nativeStorage.getItem('domainWorkerOrigin')||'';$('#worker-token').value=nativeStorage.getItem('domainWorkerToken')||''
     $('#worker-save').onclick=safeRun(async()=>{const connection=window.mailValidation.validateWorker({origin:$('#worker-origin').value.trim(),token:$('#worker-token').value.trim()});if(!connection.origin)throw new Error('请填写 Worker 地址和 Token');await domainApi({action:'domains'},connection);nativeStorage.setItem('domainWorkerOrigin',connection.origin);nativeStorage.setItem('domainWorkerToken',connection.token);showToast('连接验证成功，已保存');loadOtpDomainAddresses()})
     if($('#vps-controls'))$('#settings-content').append($('#vps-controls'))
