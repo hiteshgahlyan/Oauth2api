@@ -170,7 +170,7 @@
           <div class="table-wrap">
             <table class="table" id="email-table">
               <colgroup id="email-table-columns">
-                <col><col><col><col><col><col><col><col>
+                <col><col><col><col><col><col><col>
               </colgroup>
               <thead>
                 <tr>
@@ -179,7 +179,7 @@
                   <th>邮箱地址</th>
                   <th>密码</th>
                   <th>分组</th>
-                  <th>标记</th><th>备注</th>
+                  <th>备注</th>
                   <th class="action-col">操作</th>
                 </tr>
               </thead>
@@ -201,15 +201,19 @@
         </div>
       </section>
 
+      <div id="mail-drawer-backdrop" hidden aria-hidden="true"></div>
       <section id="mail-section" class="section">
+        <div class="mail-drawer-topbar">
+          <button class="btn" id="mail-drawer-close" type="button" aria-label="关闭邮件抽屉" title="关闭邮件抽屉"><span aria-hidden="true">×</span></button>
+        </div>
         <div id="drawer-otp" class="otp-panel" aria-label="最新验证码">
           <div class="drawer-otp-head"><h3>最新验证码</h3><button class="btn" id="drawer-otp-refresh" type="button">刷新验证码</button></div>
           <p id="drawer-otp-status" role="status" aria-live="polite">正在查询…</p>
           <button id="drawer-otp-code" class="big-code otp-big full" type="button" disabled title="点击复制并标记已用">—</button>
           <p id="drawer-otp-meta"></p><p id="drawer-otp-subject" class="otp-code-subject"></p>
           <small>自动查询收件箱和垃圾箱最近各 10 封 · 每 10 秒刷新 · 点击码复制并标已用</small>
-        </div><button class="btn" id="drawer-compose">写邮件</button><header class="mail-header">
-          <button class="btn" id="back-btn">返回</button>
+        </div>
+        <header class="mail-header">
           <div>
             <h2 id="mail-title">邮件列表</h2>
             <div class="mail-header-meta">
@@ -222,6 +226,8 @@
                 <span class="refresh-icon" aria-hidden="true">↻</span>
                 <span>刷新</span>
               </button>
+              <button class="btn" id="drawer-compose" type="button">写邮件</button>
+              <span id="mail-count" role="status"></span>
             </div>
           </div>
         </header>
@@ -241,7 +247,6 @@
             </table>
           </div>
           <footer class="pagination-wrap">
-            <span id="mail-count" role="status"></span>
             <button class="btn" id="mail-load-more" type="button" hidden>加载更多邮件</button>
             <div class="pagination" id="mail-pagination-btns"></div>
           </footer>
@@ -482,7 +487,7 @@
             <option value="all">全部</option>
           </select>
         </label>
-        <label><input type="checkbox" id="export-mark-used"> 导出后标记已用</label><label class="field"><span>格式</span>
+        <label class="field"><span>格式</span>
           <select id="export-format">
             <option value="4">标准四段（邮箱、密码、ClientID、RefreshToken）</option>
             <option value="6">六段（含分组、备注）</option>

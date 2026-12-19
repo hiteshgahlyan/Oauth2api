@@ -10,11 +10,11 @@ const message=(code,date='2026-12-19T12:00:00Z')=>({code,date,send:'Sender <send
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no});return {promise,resolve,reject}};
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function boot(fetchMail=async()=>[]) {
-  const elements=new Map(), intervals=new Map(), saved=new Map(), notices=[], calls=[];
+  const elements=new Map(), intervals=new Map(), saved=new Map(), notices=[], calls=[], listeners=new Map();
   let timer=0;
   function element(){const classes=new Set();return {textContent:'',innerHTML:'',disabled:false,hidden:false,value:'',children:[],style:{},attributes:{},setAttribute(k,v){this.attributes[k]=v},appendChild(child){this.children.push(child)},classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x),toggle(x,on){if(on)classes.add(x);else classes.delete(x)}},replaceChildren(...children){this.children=children},append(...children){this.children.push(...children)}}}
   const $=selector=>{if(!elements.has(selector))elements.set(selector,element());return elements.get(selector)};
-  const context={AbortController,Date,Map,Set,document:{hidden:false,createElement:element},$,state:{mailData:[],currentMailAccount:null},CONFIG:{MAIL_LIMIT_KEY:'mailLimit'},localStorage:{getItem:()=>null},nativeStorage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)},
+  const context={AbortController,Date,Map,Set,document:{hidden:false,createElement:element,addEventListener(type,fn){if(!listeners.has(type))listeners.set(type,[]);listeners.get(type).push(fn)}},$,state:{mailData:[],currentMailAccount:null},CONFIG:{MAIL_LIMIT_KEY:'mailLimit'},localStorage:{getItem:()=>null},nativeStorage:{getItem:k=>saved.get(k)??null,setItem:(k,v)=>saved.set(k,v)},
     fetchMail:async(params,signal)=>{calls.push({params,signal});return fetchMail(params,signal)},getPassword:()=>'',emailRecordKey:i=>i.email+'|'+i.group,
     renderMailTable(){},renderOtpRecords(){},openModal:id=>notices.push(id),formatDateTime:d=>d,notifyNewCode:box=>notices.push(box),showToast(){},copyText:async()=>{},openComposeModal(){},
     setInterval(fn,ms){intervals.set(++timer,{fn,ms});return timer},clearInterval:id=>intervals.delete(id)};
@@ -27,8 +27,51 @@ function boot(fetchMail=async()=>[]) {
     part('  async function fetchMicrosoftOtp','  async function pollOtp')+
     part("    $('#drawer-otp-refresh').onclick","    $('#domain-refresh').onclick")+
     ';globalThis.api={loadMailList,showAccountSection,refreshDrawerOtp,viewMailDetail,otpUsed,otpKey}',context);
-  return {c:context,api:context.api,$,intervals,saved,notices,calls};
+  return {c:context,api:context.api,$,intervals,saved,notices,calls,keydown:key=>{for(const fn of listeners.get('keydown')||[])fn({key})}};
 }
+
+for(const action of ['close button','backdrop','Escape'])test(`${action} closes drawer, aborts requests and stops polling; reopening starts one timer`,async()=>{
+  const pending=deferred(),b=boot(async()=>pending.promise);
+  const loading=b.api.loadMailList(account('closing@example.invalid'),'INBOX');await flush();
+  assert.equal(b.$('#mail-drawer-backdrop').hidden,false);
+  assert.equal(b.intervals.size,1);
+  const poll=[...b.intervals.values()][0];assert.equal(poll.ms,10000);
+  b.keydown('Enter');assert.equal(b.$('#mail-section').classList.contains('active'),true);
+  if(action==='Escape')b.keydown('Escape');
+  else b.$(action==='close button'?'#mail-drawer-close':'#mail-drawer-backdrop').onclick();
+  assert.equal(b.$('#mail-section').classList.contains('active'),false);
+  assert.equal(b.$('#mail-drawer-backdrop').hidden,true);
+  assert.equal(b.c.state.currentMailAccount,null);
+  assert.equal(b.intervals.size,0);
+  assert.ok(b.calls.every(call=>call.signal.aborted));
+  const count=b.calls.length;
+  poll.fn();await b.api.refreshDrawerOtp();assert.equal(b.calls.length,count);
+  pending.resolve([message('888888')]);await loading;await flush();
+  assert.equal(b.$('#mail-section').classList.contains('active'),false);
+  assert.equal(b.$('#drawer-otp-code').textContent,'—');
+  assert.equal(b.notices.length,0);
+  b.keydown('Escape');assert.equal(b.intervals.size,0);
+  await b.api.loadMailList(account('reopened@example.invalid'),'INBOX');await flush();
+  assert.equal(b.$('#mail-drawer-backdrop').hidden,false);
+  assert.equal(b.intervals.size,1);
+  b.$('#mail-drawer-close').onclick();assert.equal(b.intervals.size,0);
+});
+
+test('drawer has one top close control and a shared wrapping mail toolbar',()=>{
+  const html=fs.readFileSync('public/mail.html','utf8'),css=fs.readFileSync('public/layout.css','utf8');
+  const drawer=html.slice(html.indexOf('<section id="mail-section"'),html.indexOf('<div class="mobile-sheet"'));
+  assert.match(drawer,/<div class="mail-drawer-topbar">\s*<button[^>]*id="mail-drawer-close"[^>]*aria-label="关闭邮件抽屉"/);
+  assert.ok(drawer.indexOf('id="mail-drawer-close"')<drawer.indexOf('id="drawer-otp"'));
+  assert.doesNotMatch(html+source,/back-btn/);
+  assert.equal((html.match(/id="mail-drawer-close"/g)||[]).length,1);
+  const toolbar=drawer.match(/<div class="mail-header-meta">([\s\S]*?)<\/div>/)[1];
+  for(const id of ['mailbox-switch','mail-refresh-btn','drawer-compose','mail-count'])assert.ok(toolbar.includes(`id="${id}"`),id);
+  assert.equal((html.match(/id="drawer-compose"/g)||[]).length,1);
+  assert.equal((html.match(/id="mail-count"/g)||[]).length,1);
+  assert.match(css,/#mail-drawer-close\{[^}]*width:44px;[^}]*height:44px/);
+  assert.match(css,/#mail-section \.mail-header-meta\{[^}]*flex-direction:row;[^}]*flex-wrap:wrap/);
+  assert.match(css,/#mail-section \.mail-drawer-topbar\{[^}]*position:sticky/);
+});
 
 test('opening queries only that account, both folders / 10, latest server code wins even under newer non-code mail',async()=>{
   const b=boot(async({mailbox,limit})=>limit!==10?[]:mailbox==='INBOX'?[message(''),message('001234','2026-12-19T10:00:00Z')]:[message('009876','2026-12-19T11:00:00Z')]);

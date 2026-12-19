@@ -375,7 +375,7 @@
     return getEmailData()
       .map((item, index) => ({ ...normalizeItem(item), index }))
       .filter(item => state.groupFilter === 'all' || item.group === state.groupFilter)
-      .filter(item => !kw || [item.email,item.note,item.status].some(v => v.toLowerCase().includes(kw)))
+      .filter(item => !kw || [item.email,item.note].some(v => v.toLowerCase().includes(kw)))
       .filter(item => !state.healthFilter || health(item) === state.healthFilter)
   }
 
@@ -407,8 +407,8 @@
 
     if (pageData.length === 0) {
       tbody.innerHTML = getEmailData().length
-        ? '<tr><td colspan="8" class="empty"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><p>没有符合条件的邮箱</p><button class="btn" data-action="clear-filters">清除筛选</button></div></td></tr>'
-        : '<tr><td colspan="8" class="empty"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><p>还没有邮箱，导入后就能在这里接码</p><button class="btn btn-primary" data-action="empty-import">导入邮箱</button></div></td></tr>'
+        ? '<tr><td colspan="7" class="empty"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><p>没有符合条件的邮箱</p><button class="btn" data-action="clear-filters">清除筛选</button></div></td></tr>'
+        : '<tr><td colspan="7" class="empty"><div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><p>还没有邮箱，导入后就能在这里接码</p><button class="btn btn-primary" data-action="empty-import">导入邮箱</button></div></td></tr>'
       renderPagination()
       updateSelectAllState()
       updateBatchButtons()
@@ -435,7 +435,7 @@
           </div>
         </td>
         <td class="tag-cell" data-label="分组"><span class="tag">${escapeHtml(item.group)}</span></td>
-        <td class="cell-status" data-label="标记"><select class="row-status" aria-label="标记">${['未用','已用','异常'].map(v => `<option ${v === item.status ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td class="cell-note" data-label="备注" title="${escapeHtml(item.note)}">${item.note ? escapeHtml(item.note) : '<span class="note-empty">暂无备注</span>'}</td>
+        <td class="cell-note" data-label="备注" title="${escapeHtml(item.note)}">${item.note ? escapeHtml(item.note) : '<span class="note-empty">暂无备注</span>'}</td>
         <td class="cell-actions">
           <div class="actions">
             <button class="link-btn" data-action="inbox">查看邮件</button>
@@ -738,7 +738,6 @@
     $('#scope-selected').disabled = !count
     $('#scope-group').disabled = group === 'all'
     $('#scope-group').textContent = group === 'all' ? '当前分组（请先选择分组）' : `当前分组（${group}）`
-    $('#export-mark-used').checked = false
     $('#export-scope').value = count ? 'selected' : group === 'all' ? 'all' : 'group'
     openModal('export-modal')
   }
@@ -755,7 +754,6 @@
     if (!csv && !warnTxtExport(getEmailData().filter((item,index) => scope==='all' || scope==='group' && item.group===state.groupFilter || scope==='selected' && state.selectedItems.includes(String(index))), delimiter, Number(format))) return
     const label = scope === 'group' ? '分组-' + state.groupFilter.replace(/[\\/:*?"<>|]/g, '_') : scope === 'all' ? '全部' : '已勾选'
     downloadTxt(lines, `emails-${label}-${new Date().toISOString().slice(0, 10)}.${csv ? 'csv' : 'txt'}`)
-    if ($('#export-mark-used').checked) { const selected=new Set(state.selectedItems); const saved = await setEmailData(getEmailData().map((item,index) => (scope==='all' || scope==='group' && item.group===state.groupFilter || scope==='selected' && selected.has(String(index))) ? {...item,status:'已用'} : item)); if (saved === false) return showToast('文件已导出，标记保存失败，请刷新核对'); renderTable() }
     closeAllModals()
     showToast(`已导出 ${lines.length - Number(csv)} 条邮箱数据`)
   }
@@ -1116,10 +1114,14 @@
   }
 
   let mailRequest = null, drawerMailLimit = 50
-  const showMailSection = () => $('#mail-section').classList.add('active')
+  const showMailSection = () => {
+    $('#mail-section').classList.add('active')
+    $('#mail-drawer-backdrop').hidden = false
+  }
 
   const showAccountSection = () => {
     $('#mail-section').classList.remove('active')
+    $('#mail-drawer-backdrop').hidden = true
     mailRequest?.abort()
     mailRequest = null
     stopDrawerOtp()
@@ -1296,7 +1298,6 @@
     })
 
     $('#email-table tbody').addEventListener('change', e => {
-      if (e.target.classList.contains('row-status')) { const data=getEmailData().map(normalizeItem); data[Number(e.target.closest('tr').dataset.index)].status=e.target.value; Promise.resolve(setEmailData(data)).then(renderTable).catch(err=>showToast(err.message)); return }
       if (e.target.type !== 'checkbox') return
       const index = e.target.dataset.index
       state.selectedItems = e.target.checked ? [...new Set([...state.selectedItems, index])] : state.selectedItems.filter(item => item !== index)
@@ -1459,7 +1460,6 @@
       }
     })
 
-    $('#back-btn').addEventListener('click', showAccountSection)
     $('#mailbox-switch').addEventListener('change', e => {
       if (!state.currentMailAccount) return
       loadMailList(state.currentMailAccount, e.target.value)
@@ -1516,7 +1516,7 @@
   const safeRun = fn => async (...args) => {try {await fn(...args)} catch(e) {showToast(e.message); $('#domain-error').textContent=e.message}}
   function renderSidebar() {
     const root=$('#side-groups'); if(!root)return
-    root.innerHTML=['all',...getGroups()].map(g=>`<button data-group="${escapeHtml(g)}" class="${state.groupFilter===g?'active':''}">${escapeHtml(g==='all'?'全部邮箱':g)} <span>${getEmailData().filter(i=>g==='all'||i.group===g).length}</span></button>`).join('')
+    root.innerHTML=['all',...getGroups()].map(g=>`<button data-group="${escapeHtml(g)}" class="${state.groupFilter===g?'active':''}"><span class="group-name">${escapeHtml(g==='all'?'全部邮箱':g)}</span><span class="group-count">${getEmailData().filter(i=>g==='all'||i.group===g).length}</span></button>`).join('')
     $('#health-bar').innerHTML=`<button data-health="" class="${!state.healthFilter?'active':''}">全部 <b>${getEmailData().length}</b></button>`+Object.entries(healthLabel).map(([k,v])=>`<button data-health="${k}" class="${state.healthFilter===k?'active':''}"><span class="status-dot ${k}">●</span> ${v} <b>${getEmailData().filter(i=>health(i)===k).length}</b></button>`).join('')
   }
   function page(name) {
@@ -1858,7 +1858,7 @@
     const password=prompt('输入备份口令');if(password===null)return
     let data;try{data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(wrapper.iv)},await backupKey(password,unb64(wrapper.salt),'decrypt'),unb64(wrapper.data))))}catch{throw new Error('口令错误或备份已损坏')}
     window.mailValidation.validateBackup(data)
-    if(!confirm(`恢复 ${data.emails.length} 个邮箱及分组、标记和界面设置？将覆盖当前微软邮箱数据。Worker 连接将成对替换或清除。域名邮件正文不在此备份内。`))return
+    if(!confirm(`恢复 ${data.emails.length} 个邮箱及分组和界面设置？将覆盖当前微软邮箱数据。Worker 连接将成对替换或清除。域名邮件正文不在此备份内。`))return
     if(!await window.vps.validateSession())return
     if(!window.vps.isVps() && data.worker.origin) await domainApi({action:'domains'},data.worker)
     if(await saveInventory(data.emails,data.groups) === false)throw new Error('恢复失败，已停止后续写入，请刷新核对')
@@ -1913,6 +1913,9 @@
     }
     $('#mail-load-more').onclick=()=>{if(state.currentMailAccount)return loadMailList(state.currentMailAccount,state.currentMailbox,false,Math.min(200,drawerMailLimit+50))}
     $('#drawer-compose').onclick=()=>state.currentMailAccount&&openComposeModal(state.currentMailAccount)
+    $('#mail-drawer-close').onclick=showAccountSection
+    $('#mail-drawer-backdrop').onclick=showAccountSection
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#mail-section').classList.contains('active'))showAccountSection()})
     $('#domain-refresh').onclick=safeRun(loadDomains);$('#domain-select').onchange=safeRun(()=>loadAddresses());$('#domain-next').onclick=safeRun(()=>loadAddresses(true))
     $('#domain-create').onclick=safeRun(async()=>{const address=await createDomainAddress({domain:$('#domain-select').value,prefix:$('#domain-prefix').value,length:$('#domain-length').value,note:$('#domain-note').value});await copyText(address,'地址');await loadAddresses()})
     $('#otp-start').onclick=startOtp;$('#otp-stop').onclick=()=>stopOtp()
@@ -1952,7 +1955,7 @@
     if($('#vps-controls'))$('#settings-content').append($('#vps-controls'))
     const login=document.createElement('button');login.className='btn';login.textContent='登录设置';login.onclick=openAccessSettingsModal;if(!window.vps.isVps())$('#settings-content').append(login)
     $('#backup-out').onclick=safeRun(exportBackup);$('#backup-in').onclick=()=>$('#backup-file').click();$('#backup-file').onchange=safeRun(async e=>{await restoreBackup(e.target.files[0]);e.target.value=''})
-    document.addEventListener('keydown',e=>{if(e.key==='Escape')showAccountSection()});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopOtp()});updateBackupReminder();renderSidebar()
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)stopOtp()});updateBackupReminder();renderSidebar()
   }
 
   const init = async () => {
