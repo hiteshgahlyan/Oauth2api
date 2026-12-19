@@ -1,0 +1,7 @@
+{
+  "name": "oauth2api-cf-email",
+  "private": true,
+  "type": "module",
+  "scripts": {"test": "node --test ../../tests/domain-dual.test.cjs"},
+  "dependencies": {"postal-mime": "4.2.1"}
+}

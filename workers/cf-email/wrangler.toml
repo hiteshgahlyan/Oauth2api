@@ -1,0 +1,27 @@
+main = "index.mjs"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[env.vps]
+name = "oauth2api-email-vps"
+workers_dev = false
+[env.vps.vars]
+MAIL_MODE = "forward"
+INGEST_URL = "https://api.example.invalid/api/domain-ingest"
+# Secret: DOMAIN_MAIL_SECRET. No D1 binding.
+
+[env.d1]
+name = "oauth2api-email-d1"
+workers_dev = true
+[env.d1.vars]
+MAIL_MODE = "d1"
+DOMAIN_MAIL_DOMAINS = "example.invalid"
+ALLOWED_ORIGINS = "https://example.vercel.app"
+MAX_PARSE_BYTES = "65536"
+# OVERSIZE_FORWARD_TO = "backup@independent.example"
+# Secret: DOMAIN_MAIL_API_TOKEN
+[[env.d1.d1_databases]]
+binding = "DB"
+database_name = "oauth2api-domain-mail"
+database_id = "REPLACE_WITH_DATABASE_UUID"
+migrations_dir = "migrations"
