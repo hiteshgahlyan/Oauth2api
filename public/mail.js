@@ -444,10 +444,10 @@
         <td class="cell-actions">
           <div class="actions">
             <button class="link-btn" data-action="inbox">查看邮件</button>
-            <details><summary>更多</summary><button class="link-btn" data-action="note">备注</button>
+            <details><summary>更多</summary><div class="more-actions"><button class="link-btn" data-action="note">备注</button>
             <button class="link-btn" data-action="compose">写邮件</button>
             <button class="link-btn" data-action="move">移动</button>
-            <button class="link-btn danger" data-action="delete">删除</button></details>
+            <button class="link-btn danger" data-action="delete">删除</button></div></details>
           </div>
         </td>
       </tr>

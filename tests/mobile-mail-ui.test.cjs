@@ -178,3 +178,30 @@ test('mobile card overrides desktop cell stripes and hover backgrounds, and sele
   const start = css.indexOf('  #email-table tr td{');
   assert.ok(css.lastIndexOf('@media(max-width:768px){', start) > css.indexOf('/* ===== 手机布局 v2'));
 });
+
+test('expanded card keeps inbox beside summary and gives all four secondary actions equal columns', () => {
+  const actions = part('        <td class="cell-actions">', '      </tr>');
+  assert.match(actions, /<details><summary>更多<\/summary><div class="more-actions">/);
+  const secondary = actions.match(/<div class="more-actions">([\s\S]*?)<\/div><\/details>/)[1];
+  assert.deepEqual([...secondary.matchAll(/data-action="([^"]+)"/g)].map(match => match[1]), ['note', 'compose', 'move', 'delete']);
+  assert.match(secondary, /class="link-btn danger" data-action="delete"/);
+  const expanded = rule(mobile, '  #email-table .actions:has(details[open])');
+  assert.match(expanded, /display:grid;grid-template-columns:minmax\(0,2fr\) minmax\(0,1fr\)/);
+  assert.match(expanded, /align-items:start/);
+  assert.match(rule(mobile, '  #email-table .actions:has(details[open]) > .link-btn'), /grid-area:1\/1/);
+  // The details box shares row one with inbox; only its summary reserves the right third.
+  const details = rule(mobile, '  #email-table .actions details[open]');
+  assert.match(details, /position:static;grid-area:1\/1\/auto\/-1/);
+  assert.match(details, /z-index:auto/);
+  assert.match(rule(mobile, '  #email-table .actions details[open] summary'), /margin-left:calc\(\(100% - 6px\) \* 2 \/ 3 \+ 6px\)/);
+  const grid = rule(mobile, '  #email-table .actions details[open] .more-actions');
+  assert.match(grid, /display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  const button = rule(mobile, '  #email-table .actions details[open] .link-btn');
+  for (const declaration of ['min-height:40px', 'min-width:0', 'width:100%', 'margin:0', 'padding:0 4px', 'font-size:13px', 'justify-content:center', 'white-space:nowrap']) {
+    assert.ok(button.includes(declaration), declaration);
+  }
+  assert.doesNotMatch(mobile, /flex:1 1 100%|margin:6px 6px 0 0/);
+  assert.match(baseCss, /\.link-btn\.danger\s*\{\s*color: var\(--danger\)/);
+  const start = css.indexOf('  #email-table .actions:has(details[open]){');
+  assert.ok(css.lastIndexOf('@media(max-width:768px){', start) > css.indexOf('/* ===== 手机布局 v2'));
+});

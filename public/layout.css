@@ -235,12 +235,15 @@
   #email-table .actions .link-btn{flex:none;min-height:44px;padding:0 14px;font-size:14px;border-radius:10px}
   #email-table .actions details{flex:none}
   #email-table .actions summary{min-height:44px;padding:0 12px;font-size:14px;border-radius:10px;list-style:none}
-  #email-table .actions details[open]{position:static}
   #email-table tr:has(details[open]){grid-template-areas:"check email email email" "health note note note" ". password password password" ". actions actions actions"}
   #email-table tr:has(.note-empty):has(details[open]){grid-template-areas:"check email email email" "health password password password" ". actions actions actions"}
-  #email-table .actions:has(details[open]){flex-wrap:wrap;justify-content:flex-start}
-  #email-table .actions details[open]{flex:1 1 100%}
-  #email-table .actions details[open] .link-btn{display:inline-flex;align-items:center;width:auto;margin:6px 6px 0 0}
+  /* details 跨两列，summary 留在右列；主按钮固定左列，展开内容另用四列网格。 */
+  #email-table .actions:has(details[open]){display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start;gap:6px}
+  #email-table .actions:has(details[open]) > .link-btn{grid-area:1/1;position:relative;z-index:1;min-width:0}
+  #email-table .actions details[open]{position:static;grid-area:1/1/auto/-1;min-width:0;z-index:auto}
+  #email-table .actions details[open] summary{margin-left:calc((100% - 6px) * 2 / 3 + 6px)}
+  #email-table .actions details[open] .more-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:6px}
+  #email-table .actions details[open] .link-btn{display:flex;align-items:center;justify-content:center;min-width:0;width:100%;min-height:40px;margin:0;padding:0 4px;font-size:13px;line-height:1.2;white-space:nowrap}
   #email-table td.empty{grid-column:1/5;padding:0}
   #email-table tr:has(.empty-state){display:block;background:none;border:0;padding:0}
   .empty-state{padding:56px 20px}
