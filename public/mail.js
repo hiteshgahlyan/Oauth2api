@@ -160,7 +160,7 @@
     toast.textContent = message
     toast.style.display = 'block'
     clearTimeout(showToast.timer)
-    showToast.timer = setTimeout(() => { toast.style.display = 'none' }, 2200)
+    showToast.timer = setTimeout(() => { toast.style.display = 'none' }, Math.min(9000, 2200 + String(message).length * 60))
   }
 
   const isAccessGranted = () => sessionStorage.getItem(CONFIG.ACCESS_SESSION_KEY) === CONFIG.ACCESS_SESSION_VERSION
@@ -522,46 +522,50 @@
   }
 
   const parseImportText = (text, delimiter, group, mode = 'original', csv = false) => {
-    const looksLikeRefreshToken = (value) => {
-      const token = String(value || '').trim()
-      if (!token) return false
-      return token.length > 80 || token.includes('.') || token.includes('!')
+    const looksLikeRefreshToken = (value) => { const token = String(value || '').trim(); return !!token && (token.length > 80 || token.includes('.') || token.includes('!')) }
+    text = String(text).replace(/^\uFEFF/, '')
+    const isCsv = csv || delimiter === ',' || /^"?邮箱"?,\s*"?密码"?,/.test(text)
+    let rows
+    if (isCsv) rows = parseCsv(text)
+    else rows = text.split(/\r\n|\r|\n/).map(line => {
+      let fields = line.split(delimiter)
+      // 卖家文件常混用分隔符：本行没有设定分隔符时，按行探测常见分隔符，别整行丢掉
+      if (fields.length < 2 && line.includes('@')) for (const d of ['\t','----','|','---',';']) { if (d !== delimiter && line.includes(d)) { fields = line.split(d); break } }
+      return fields
+    })
+    const report = { rows: 0, valid: 0, blank: 0, tooFew: 0, missingEmail: 0, missingCredential: 0 }
+    const items = []
+    for (let fields of rows) {
+      if (!fields.some(v => String(v).trim())) { report.blank++; continue }
+      report.rows++
+      if (!isCsv) fields = fields.map((v,i) => i >= 5 ? v : v.trim())
+      if (fields.length < 2) { report.tooFew++; continue }
+      const [email, password, third = '', fourth = '', fifth = ''] = fields
+      if (!email) { report.missingEmail++; continue }
+      const grouped = fields.length >= 6, original = grouped && fifth.trim()
+      const note = grouped ? fields.slice(5).join(isCsv ? ',' : delimiter) : fifth
+      let clientId = third, refreshToken = fourth
+      if (!grouped && fields.length >= 4 && looksLikeRefreshToken(third) && !looksLikeRefreshToken(fourth)) { refreshToken = third; clientId = fourth }
+      // 有 RT/ClientId 的记录即使密码为空也是可用记录，以前直接丢
+      if (!password && !refreshToken && !clientId) { report.missingCredential++; continue }
+      items.push({ email, password, clientId, refreshToken, note, group: mode === 'original' && original ? original : group })
     }
-
-    text = text.replace(/^\uFEFF/, '')
-    const isCsv = csv || delimiter === ',' || /^"?邮箱"?,"?密码"?,/.test(text)
-    const rows = isCsv ? parseCsv(text) : text.split(/\r?\n/).map(line => line.split(delimiter))
-    return rows
-      .map(fields => {
-        if (!isCsv) fields = fields.map((value, index) => index >= 5 ? value : value.trim())
-        if (fields.length < 2) return null
-        const [email, password, third = '', fourth = '', fifth = ''] = fields
-        const grouped = fields.length >= 6
-        const original = grouped && fifth.trim()
-        const note = grouped ? fields.slice(5).join(isCsv ? ',' : delimiter) : fifth
-        if (!email || !password) return null
-
-        let clientId = third
-        let refreshToken = fourth
-        if (!grouped && fields.length >= 4 && looksLikeRefreshToken(third) && !looksLikeRefreshToken(fourth)) {
-          refreshToken = third
-          clientId = fourth
-        }
-
-        return { email, password, clientId, refreshToken, note, group: mode === 'original' && original ? original : group }
-      })
-      .filter(Boolean)
+    report.valid = items.length
+    items.report = report
+    return items
   }
 
   const appendImportedItems = async (items) => {
+    const report = items.report || { rows: items.length, valid: items.length, blank: 0, tooFew: 0, missingEmail: 0, missingCredential: 0 }
+    const validCount = items.filter(i => i.email?.trim() && (i.password?.trim() || i.refreshToken || i.clientId)).length
     const importedEmails = deduplicateEmailItems(items
-      .filter(item => typeof item.email === 'string' && item.email.trim() && typeof item.password === 'string' && item.password.trim())
+      .filter(item => typeof item.email === 'string' && item.email.trim() && (item.password?.trim() || item.refreshToken || item.clientId))
       .map(item => ({
         email: item.email.trim(), password: item.password,
         clientId: item.clientId || '', refreshToken: item.refreshToken || '',
         note: item.note || '', group: item.group || CONFIG.DEFAULT_GROUP
       })))
-    if (!importedEmails.length) return showToast('没有可导入的有效邮箱记录')
+    if (!importedEmails.length) return showToast(`读到 ${report.rows} 行，没有有效记录：字段不足/分隔符不对 ${report.tooFew}，缺邮箱 ${report.missingEmail}，密码和 Token 都空 ${report.missingCredential}`)
     try {
       let addedCount = 0
       let overwrittenCount = 0
@@ -592,13 +596,23 @@
         setGroups([...getGroups(), ...importedEmails.map(item => item.group)])
       }
       state.selectedItems = []
+      // 导入后清筛选：记录数是筛选后数字，留着旧分组/健康/搜索筛选会让用户以为没导全
+      state.groupFilter = 'all'; state.healthFilter = ''; state.searchKeyword = ''
+      if (typeof document !== 'undefined') { const q = $('#search-input'); if (q) q.value = '' }
       refreshGroupControls()
       state.currentPage = 1
       renderTable()
-      showToast(`新增 ${addedCount} 条，覆盖 ${overwrittenCount} 条`)
+      const dupes = validCount - importedEmails.length
+      const bad = []
+      if (report.tooFew) bad.push(`字段不足/分隔符不对 ${report.tooFew}`)
+      if (report.missingEmail) bad.push(`缺邮箱 ${report.missingEmail}`)
+      if (report.missingCredential) bad.push(`密码和 Token 都空 ${report.missingCredential}`)
+      const summary = `读到 ${report.rows} 行，有效 ${validCount} 条` + (dupes ? `，文件内重复邮箱 ${dupes} 条（保留最后一条）` : '') + (bad.length ? `，无效跳过 ${report.rows - validCount} 条（${bad.join('、')}）` : '') + `。新增 ${addedCount} 条，覆盖已有 ${overwrittenCount} 条，库里共 ${getEmailData().length} 条`
+      if (typeof alert !== 'undefined' && (dupes || bad.length)) alert('导入对账\n\n' + summary)
+      showToast(summary)
     } catch (err) {
       console.error('Import emails failed:', err)
-      showToast('导入失败，请重试')
+      showToast(/quota|QuotaExceeded/i.test(err.name + err.message) ? '浏览器存储空间不足，导入没保存。请先导出备份，再分批导入或改用 VPS' : '导入失败，请重试')
     }
   }
 
