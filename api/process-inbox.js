@@ -7,7 +7,7 @@ module.exports = async (req, res) => {
 
     const expectedPassword = process.env.PASSWORD;
 
-    if (!req.vpsAuthorized && password !== expectedPassword) {
+    if (!req.vpsAuthorized && password !== expectedPassword && expectedPassword) {
         return res.status(401).json({
             error: '密码验证失败'
         });
