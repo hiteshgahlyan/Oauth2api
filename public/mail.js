@@ -284,13 +284,14 @@
     note: item.note || ''
   })
 
-  const emailRecordKey = item => item.email.trim().toLowerCase()
+  // 分组内判重：同邮箱在不同分组各留一份，键是（分组，规范化邮箱）
+  const emailRecordKey = item => JSON.stringify([item.group || CONFIG.DEFAULT_GROUP, item.email.trim().toLowerCase()])
 
   const deduplicateEmailItems = items => {
     const unique = new Map()
     for (const item of items) {
       const key = emailRecordKey(item)
-      if (key) unique.set(key, item)
+      if (item.email.trim()) unique.set(key, item)
     }
     return [...unique.values()]
   }
@@ -302,7 +303,7 @@
     const backup = JSON.stringify({createdAt:new Date().toISOString(),emailData:storage.getItem(CONFIG.STORAGE_KEY),emailGroups:storage.getItem(CONFIG.GROUP_KEY)})
     storage.setItem(key, backup)
     if (storage.getItem(key) !== backup) throw new Error('迁移前备份失败，已停止升级')
-    alert('升级前的原始邮箱和分组已备份到 localStorage：'+key+'。邮箱将按地址去重，请核对并及时导出加密备份。')
+    alert('升级前的原始邮箱和分组已备份到 localStorage：'+key+'。邮箱将按分组和地址去重，请核对并及时导出加密备份。')
   }
 
   const loadStoreState = async () => {
@@ -607,7 +608,7 @@
       if (report.tooFew) bad.push(`字段不足/分隔符不对 ${report.tooFew}`)
       if (report.missingEmail) bad.push(`缺邮箱 ${report.missingEmail}`)
       if (report.missingCredential) bad.push(`密码和 Token 都空 ${report.missingCredential}`)
-      const summary = `读到 ${report.rows} 行，有效 ${validCount} 条` + (dupes ? `，文件内重复邮箱 ${dupes} 条（保留最后一条）` : '') + (bad.length ? `，无效跳过 ${report.rows - validCount} 条（${bad.join('、')}）` : '') + `。新增 ${addedCount} 条，覆盖已有 ${overwrittenCount} 条，库里共 ${getEmailData().length} 条`
+      const summary = `读到 ${report.rows} 行，有效 ${validCount} 条` + (dupes ? `，文件内同组重复 ${dupes} 条（保留最后一条，跨组同邮箱各留一份）` : '') + (bad.length ? `，无效跳过 ${report.rows - validCount} 条（${bad.join('、')}）` : '') + `。新增 ${addedCount} 条，覆盖已有 ${overwrittenCount} 条，库里共 ${getEmailData().length} 条`
       if (typeof alert !== 'undefined' && (dupes || bad.length)) alert('导入对账\n\n' + summary)
       showToast(summary)
     } catch (err) {
@@ -655,14 +656,15 @@
     getEmailData().forEach(item => {
       const normalized = normalizeItem(item)
       const key = normalized.email.trim().toLowerCase()
-      if (key && !dataByEmail.has(key)) dataByEmail.set(key, normalized)
+      // 同邮箱可能在多个分组各有一份，筛选导出要全带上
+      if (key) dataByEmail.set(key, [...(dataByEmail.get(key) || []), normalized])
     })
 
     const matched = []
     const missingEmails = []
     requestedEmails.forEach(email => {
-      const item = dataByEmail.get(email)
-      if (item) matched.push(item)
+      const items = dataByEmail.get(email)
+      if (items) matched.push(...items)
       else missingEmails.push(email)
     })
     return { matched, missingEmails }
@@ -830,7 +832,17 @@
       if (!item) continue
 
       try {
+        const oldToken = item.refreshToken
         item.refreshToken = await refreshOneToken(item)
+        // 微软刷新会轮换 RT：跨组副本若凭据完全相同，不同步就会拿旧 RT 刷失败。
+        // 只同步同邮箱+同 ClientId+同旧 RT 的副本，标记/备注等仍各管各的。
+        for (const copy of data) if (copy !== item && copy.email.trim().toLowerCase() === item.email.trim().toLowerCase()
+          && copy.clientId === item.clientId && copy.refreshToken === oldToken) {
+          copy.refreshToken = item.refreshToken
+          copy.lastRefreshAt = item.lastRefreshAt
+          copy.refreshStatus = item.refreshStatus
+          copy.refreshError = item.refreshError
+        }
         success++
       } catch (err) {
         if (err.status === 401) {
@@ -943,6 +955,30 @@
     }
   }
 
+  const refreshRank = item => {
+    if (!item.refreshToken) return -Infinity
+    return item.refreshStatus === 'success' && Date.parse(item.lastRefreshAt) || 0
+  }
+
+  // 移动/删组把记录搬进已有同邮箱的分组时，同组只能留一份：
+  // 保留刷新更新的那份，打平保留目标组原有的，丢掉的条数要告诉用户，不能静默吞。
+  const resolveGroupCollisions = (items, movedIndexes) => {
+    const moved = new Set(movedIndexes)
+    const result = []
+    const at = new Map()
+    let dropped = 0
+    items.forEach((item, index) => {
+      const key = emailRecordKey(item)
+      if (!item.email.trim() || !at.has(key)) { at.set(key, result.length); result.push({item, moved: moved.has(index)}); return }
+      dropped++
+      const current = result[at.get(key)]
+      const incomingWins = refreshRank(item) > refreshRank(current.item)
+        || (refreshRank(item) === refreshRank(current.item) && current.moved && !moved.has(index))
+      if (incomingWins) result[at.get(key)] = {item, moved: moved.has(index)}
+    })
+    return {data: result.map(entry => entry.item), dropped}
+  }
+
   const openMoveModal = (indexes) => {
     state.activeMoveIndexes = indexes.map(String)
     $('#move-count').textContent = `将移动 ${state.activeMoveIndexes.length} 个邮箱`
@@ -952,17 +988,13 @@
   const moveActiveItems = () => {
     const target = $('#move-target-group').value
     const selected = new Set(state.activeMoveIndexes.map(Number))
-    const data = getEmailData().map((item, index) => selected.has(index) ? { ...normalizeItem(item), group: target } : normalizeItem(item))
+    const items = getEmailData().map((item, index) => selected.has(index) ? { ...normalizeItem(item), group: target } : normalizeItem(item))
+    const {data, dropped} = resolveGroupCollisions(items, selected)
     setEmailData(data)
     state.selectedItems = []
     closeAllModals()
     renderTable()
-    showToast('移动成功')
-  }
-
-  const refreshRank = item => {
-    if (!item.refreshToken) return -Infinity
-    return item.refreshStatus === 'success' && Date.parse(item.lastRefreshAt) || 0
+    showToast(dropped ? `移动成功，目标组已有同邮箱 ${dropped} 条，已保留刷新更新的一份` : '移动成功')
   }
 
   const mergeGroups = async source => {
@@ -1066,17 +1098,21 @@
   }
 
   const deleteGroup = async (group) => {
-    const data = getEmailData().map(item => {
+    const moved = new Set()
+    const items = getEmailData().map((item, index) => {
       const normalized = normalizeItem(item)
-      return normalized.group === group ? { ...normalized, group: CONFIG.DEFAULT_GROUP } : normalized
+      if (normalized.group !== group) return normalized
+      moved.add(index)
+      return { ...normalized, group: CONFIG.DEFAULT_GROUP }
     })
+    const {data, dropped} = resolveGroupCollisions(items, moved)
     if (await setEmailData(data) === false) return false
     if (await setGroups(getGroups().filter(item => item !== group)) === false) return
     if (state.groupFilter === group) state.groupFilter = 'all'
     refreshGroupControls()
     renderGroupList()
     renderTable()
-    showToast('分组已删除，邮箱已移动到默认分组')
+    showToast(dropped ? `分组已删除，邮箱已移动到默认分组，其中 ${dropped} 条与默认组同邮箱，已保留刷新更新的一份` : '分组已删除，邮箱已移动到默认分组')
   }
 
   const showMailSection = () => {
@@ -1258,7 +1294,7 @@
       const item = normalizeItem(getEmailData()[index])
       switch (btn.dataset.action) {
         case 'eye': { const el=btn.parentElement.querySelector('.masked-password'); el.textContent=el.textContent === '••••••••' ? item.password : '••••••••'; break }
-        case 'otp': openOtp('ms:' + item.email); break
+        case 'otp': openOtp('ms:' + emailRecordKey(item)); break
         case 'copy-email':
           copyText(item.email, '邮箱')
           break
@@ -1624,7 +1660,7 @@
   }
   function fillOtpAddresses() {
     const selected=$('#otp-address').value
-    $('#otp-address').replaceChildren(...getEmailData().map(i=>new Option(i.email,'ms:'+i.email)),...domainRows.map(i=>new Option(i.address,'domain:'+i.address)))
+    $('#otp-address').replaceChildren(...getEmailData().map(i=>new Option(`${i.email} · ${i.group}`,'ms:'+emailRecordKey(i))),...domainRows.map(i=>new Option(i.address,'domain:'+i.address)))
     if([...$('#otp-address').options].some(o=>o.value===selected))$('#otp-address').value=selected
     updateOtpControls()
   }
@@ -1675,7 +1711,7 @@
         const d=await domainApi({action:'otp',address:value.slice(7)})
         if(d.code)record={code:d.code,address:d.recipient||value.slice(7),from:d.from,subject:d.subject,receivedAt:d.receivedAt,messageId:d.messageId,kind:'domain'}
       } else {
-        const item=getEmailData().find(i=>'ms:'+i.email===value);if(!item)throw new Error('请选择地址')
+        const item=getEmailData().find(i=>'ms:'+emailRecordKey(i)===value);if(!item)throw new Error('请选择地址')
         const r=await fetch(CONFIG.API_BASE,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:item.email,client_id:item.clientId,refresh_token:item.refreshToken,mailbox:'INBOX',limit:5,response_type:'json',password:getPassword()}),cache:'no-store'})
         const d=await r.json();if(!r.ok)throw new Error(d.error||'查询失败')
         // 只认最新一封：旧码不该冒充新码（沿用原逻辑）
