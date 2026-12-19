@@ -43,25 +43,29 @@ if (!db.prepare('PRAGMA table_info(emails)').all().some(c => c.name === 'status'
 
 db.prepare('INSERT OR IGNORE INTO groups (name) VALUES (?)').run('默认分组');
 
+// 分组内判重：同邮箱在不同分组各留一份。旧库可能带全局邮箱唯一索引（无重复）
+// 或完全没索引（可能有跨组副本）——迁移只清同组重复，跨组副本原样保留，动手前先备份。
 const duplicateSql = `SELECT COALESCE(SUM(total - 1), 0) AS count FROM (
-    SELECT COUNT(*) AS total FROM emails GROUP BY lower(trim(email)) HAVING total > 1
+    SELECT COUNT(*) AS total FROM emails GROUP BY group_name, lower(trim(email)) HAVING total > 1
 )`;
 const indexSql = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_emails_identity'").get()?.sql || '';
 const identityIndex = db.prepare('PRAGMA index_list(emails)').all().find(row => row.name === 'idx_emails_identity');
-const emailOnlyIndex = identityIndex?.unique === 1 && /ON\s+emails\s*\(\s*lower\s*\(\s*trim\s*\(\s*email\s*\)\s*\)\s*\)\s*$/i.test(indexSql);
+const groupEmailIndex = identityIndex?.unique === 1 && /ON\s+emails\s*\(\s*group_name\s*,\s*lower\s*\(\s*trim\s*\(\s*email\s*\)\s*\)\s*\)\s*$/i.test(indexSql);
 const duplicateCount = db.prepare(duplicateSql).get().count;
-if (!emailOnlyIndex || duplicateCount) {
+if (!groupEmailIndex || duplicateCount) {
     const backupPath = `${dbPath}.pre-dedupe-${new Date().toISOString().replace(/[:.]/g, '-')}-${process.pid}.db`;
     db.prepare('VACUUM INTO ?').run(backupPath);
     db.transaction(() => {
+        db.exec("UPDATE emails SET group_name = '默认分组' WHERE trim(group_name) = ''");
         db.exec(`DELETE FROM emails WHERE id IN (
             SELECT older.id FROM emails older JOIN emails newer
-            ON lower(trim(older.email)) = lower(trim(newer.email))
+            ON older.group_name = newer.group_name
+            AND lower(trim(older.email)) = lower(trim(newer.email))
             WHERE COALESCE(newer.updated_at, '') > COALESCE(older.updated_at, '')
                OR (COALESCE(newer.updated_at, '') = COALESCE(older.updated_at, '') AND newer.id > older.id)
         )`);
         db.exec('DROP INDEX IF EXISTS idx_emails_identity');
-        db.exec('CREATE UNIQUE INDEX idx_emails_identity ON emails(lower(trim(email)))');
+        db.exec('CREATE UNIQUE INDEX idx_emails_identity ON emails(group_name, lower(trim(email)))');
         if (db.prepare(duplicateSql).get().count) throw new Error('Email migration left duplicates');
     }).immediate();
 }
@@ -117,10 +121,14 @@ function getState() {
     return { groups, emails, revision: revision() };
 }
 
+const identity = item => JSON.stringify([item.group || '默认分组', item.email.trim().toLowerCase()]);
+const refreshRank = item => item.refreshToken
+    ? (item.refreshStatus === 'success' && Date.parse(item.lastRefreshAt)) || 0 : -Infinity;
+
 const replaceEmailsTx = db.transaction((items) => {
-    const identity = item => item.email.trim().toLowerCase();
     const previous = getState().emails;
     const byKey = new Map(previous.map(item => [identity(item), item]));
+    const byId = new Map(previous.map(item => [item.id, item]));
     const used = new Set();
     db.prepare('DELETE FROM emails').run();
     const insertEmail = db.prepare(`
@@ -138,17 +146,22 @@ const replaceEmailsTx = db.transaction((items) => {
         if (!item.email) continue;
         const key = identity(item);
         insertGroup.run(item.group);
-        const old = byKey.get(key);
-        const same = old && identity(old) === key && old.clientId === item.clientId;
-        item.id = same && !used.has(old.id) ? old.id : null;
-        used.add(item.id);
-        // Refresh operations persist directly. An older browser snapshot must not undo rotation.
-
+        // 先按 id 认记录（移动/改名分组后身份不变，跨组副本也不会互相盖），
+        // id 对不上再退回（分组，邮箱）。ClientId 变了就当新记录。
+        const email = item.email.trim().toLowerCase();
+        const old = [byId.get(raw.id), byKey.get(key)].find(candidate => candidate && !used.has(candidate.id)
+            && candidate.email.trim().toLowerCase() === email && candidate.clientId === item.clientId);
+        item.id = old ? old.id : null;
+        if (item.id) used.add(item.id);
+        // Refresh operations persist directly. An older browser snapshot must not undo rotation:
+        // 库里刷新时间比快照新时，保留库里的 RT 和刷新状态，其余字段照快照写。
+        const rotated = old && (Date.parse(old.lastRefreshAt) || 0) > (Date.parse(raw.lastRefreshAt) || 0);
         insertEmail.run({
             ...item,
-            lastRefreshAt: raw.lastRefreshAt || null,
-            refreshStatus: raw.refreshStatus || null,
-            refreshError: raw.refreshError || null
+            refreshToken: rotated ? old.refreshToken : item.refreshToken,
+            lastRefreshAt: rotated ? old.lastRefreshAt : raw.lastRefreshAt || null,
+            refreshStatus: rotated ? old.refreshStatus : raw.refreshStatus || null,
+            refreshError: rotated ? old.refreshError : raw.refreshError || null
         });
     }
 });
@@ -161,11 +174,12 @@ function validateImportedEmails(items) {
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
         const fields = ['email', 'password', 'clientId', 'refreshToken', 'note', 'group'];
         if (fields.some(key => raw[key] !== undefined && typeof raw[key] !== 'string')) continue;
-        if (typeof raw.email !== 'string' || !raw.email.trim() || typeof raw.password !== 'string' || !raw.password.trim()) continue;
+        if (typeof raw.email !== 'string' || !raw.email.trim()) continue;
+        if (!raw.password?.trim() && !raw.refreshToken && !raw.clientId) continue;
         const item = Object.fromEntries(fields.map(key => [key, raw[key] ?? '']));
         item.email = item.email.trim();
         item.group = item.group || '默认分组';
-        unique.set(item.email.toLowerCase(), item);
+        unique.set(identity(item), item);
     }
     return [...unique.values()];
 }
@@ -174,7 +188,7 @@ const importEmailsTx = db.transaction((items) => {
     const unique = validateImportedEmails(items);
     let addedCount = 0;
     let overwrittenCount = 0;
-    const find = db.prepare('SELECT id FROM emails WHERE lower(trim(email)) = lower(trim(?))');
+    const find = db.prepare('SELECT id FROM emails WHERE group_name = ? AND lower(trim(email)) = lower(trim(?))');
     const insert = db.prepare(`INSERT INTO emails (email, password, client_id, refresh_token, note, group_name)
         VALUES (@email, @password, @clientId, @refreshToken, @note, @group)`);
     const update = db.prepare(`UPDATE emails SET email=@email, password=@password, client_id=@clientId,
@@ -182,7 +196,7 @@ const importEmailsTx = db.transaction((items) => {
         refresh_status=NULL, refresh_error=NULL, status='未用', updated_at=CURRENT_TIMESTAMP WHERE id=@id`);
     const group = db.prepare('INSERT OR IGNORE INTO groups (name) VALUES (?)');
     for (const item of unique) {
-        const old = find.get(item.email);
+        const old = find.get(item.group, item.email);
         group.run(item.group);
         if (old) { update.run({ ...item, id: old.id }); overwrittenCount++; }
         else { insert.run(item); addedCount++; }
@@ -195,12 +209,20 @@ const replaceGroupsTx = db.transaction((groups) => {
     const existing = new Set(next);
     const insertGroup = db.prepare('INSERT OR IGNORE INTO groups (name) VALUES (?)');
     for (const group of next) insertGroup.run(group);
+    const find = db.prepare('SELECT * FROM emails WHERE group_name = ? AND lower(trim(email)) = lower(trim(?))');
+    const remove = db.prepare('DELETE FROM emails WHERE id = ?');
+    const move = db.prepare('UPDATE emails SET group_name = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
     for (const row of db.prepare('SELECT name FROM groups').all()) {
-        if (row.name !== '默认分组' && !existing.has(row.name)) {
-            db.prepare('UPDATE emails SET group_name = ?, updated_at = CURRENT_TIMESTAMP WHERE group_name = ?')
-                .run('默认分组', row.name);
-            db.prepare('DELETE FROM groups WHERE name = ?').run(row.name);
+        if (row.name === '默认分组' || existing.has(row.name)) continue;
+        // 删组迁回默认组可能撞上同邮箱（前端通常先搬完，这里兜底直调 API 的情况）：
+        // 保留刷新更新的一份，打平保留默认组原有的，别让唯一索引把整个事务打回滚。
+        for (const email of db.prepare('SELECT * FROM emails WHERE group_name = ?').all(row.name)) {
+            const clash = find.get('默认分组', email.email);
+            if (clash && refreshRank(rowToItem(email)) <= refreshRank(rowToItem(clash))) { remove.run(email.id); continue; }
+            if (clash) remove.run(clash.id);
+            move.run('默认分组', email.id);
         }
+        db.prepare('DELETE FROM groups WHERE name = ?').run(row.name);
     }
 });
 
@@ -222,12 +244,25 @@ function replaceGroups(groups, expected) {
 }
 
 function recordRefresh(item, result) {
-    return db.prepare(`
-        UPDATE emails SET refresh_token = ?, last_refresh_at = ?, refresh_status = ?,
-            refresh_error = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND client_id = ? AND refresh_token = ?
-    `).run(result.refreshToken, result.lastRefreshAt, result.refreshStatus,
-        result.refreshError, item.id, item.clientId, item.refreshToken).changes;
+    return db.transaction(() => {
+        const update = db.prepare(`
+            UPDATE emails SET refresh_token = ?, last_refresh_at = ?, refresh_status = ?,
+                refresh_error = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND client_id = ? AND refresh_token = ?
+        `);
+        const changes = update.run(result.refreshToken, result.lastRefreshAt, result.refreshStatus,
+            result.refreshError, item.id, item.clientId, item.refreshToken).changes;
+        if (changes !== 1) return changes;
+        // 微软刷新会轮换 RT。跨组副本若凭据完全相同（同邮箱+同 ClientId+同旧 RT），
+        // 不同步就会在自动刷新扫描里拿旧 RT 刷失败；凭据不同的副本不受影响。
+        if (typeof item.email === 'string') db.prepare(`
+            UPDATE emails SET refresh_token = ?, last_refresh_at = ?, refresh_status = ?,
+                refresh_error = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id != ? AND lower(trim(email)) = lower(trim(?)) AND client_id = ? AND refresh_token = ?
+        `).run(result.refreshToken, result.lastRefreshAt, result.refreshStatus,
+            result.refreshError, item.id, item.email, item.clientId, item.refreshToken);
+        return changes;
+    }).immediate();
 }
 
 module.exports = {
