@@ -97,8 +97,22 @@ button {
   background: linear-gradient(180deg, var(--primary-tint) 0%, var(--primary-soft) 100%);
 }
 
-body.access-locked .access-gate {
+body[data-access-state="login"] .access-gate:not([hidden]) {
   display: flex;
+}
+
+#access-startup {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+#access-startup[hidden], #access-retry[hidden] {
+  display: none;
 }
 
 .access-card {

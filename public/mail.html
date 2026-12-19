@@ -7,14 +7,18 @@
   <link rel="stylesheet" href="/mail.css">
   <link rel="stylesheet" href="/layout.css">
 </head>
-<body class="access-locked">
+<body class="access-locked" data-access-state="unknown">
+  <div id="access-startup" role="status" aria-live="polite">
+    <p id="access-startup-message">正在确认会话，请稍候…</p>
+    <button class="btn btn-primary" id="access-retry" type="button" hidden>重新加载并重试</button>
+  </div>
   <div class="loading-overlay" id="loading-overlay">
     <div class="spinner"></div>
   </div>
 
   <div id="toast" class="toast"></div>
 
-  <div class="access-gate" id="access-gate">
+  <div class="access-gate" id="access-gate" hidden>
     <form class="access-card" id="access-form" autocomplete="off">
       <div class="access-icon">✉</div>
       <h1>邮箱管理</h1>

@@ -6,6 +6,30 @@ window.vps = (() => {
   const keys = {mailLimit:'mailLimit',mailImportGroup:'lastImportGroup',mailSidebarWidth:'sidebarWidth',mailTableColumnWidths:'tableColumns',mailTablePanelSize:'tableSize'}
   const sensitive = ['password','sendPassword','mailAccessUsername','mailAccessPassword','mailAccessGranted']
   const isVps = () => status?.mode === 'vps'
+  function setAccessState(state, message) {
+    if (typeof document === 'undefined') return
+    document.body.dataset.accessState = state
+    document.body.classList.toggle('access-locked', state !== 'ready')
+    document.getElementById('access-gate').hidden = state !== 'login'
+    document.getElementById('access-startup').hidden = !['unknown','error'].includes(state)
+    document.getElementById('access-startup-message').textContent = message || '正在确认会话，请稍候…'
+    const retry = document.getElementById('access-retry')
+    retry.hidden = state !== 'error'
+    retry.onclick = () => location.reload()
+  }
+  async function withTimeout(operation) {
+    const controller = new AbortController()
+    let timeout
+    try {
+      return await Promise.race([
+        Promise.resolve().then(() => operation(controller.signal)),
+        new Promise((_, reject) => { timeout = setTimeout(() => {
+          reject(new Error('会话确认超时，请重试'))
+          controller.abort()
+        }, 10000) })
+      ])
+    } finally { clearTimeout(timeout) }
+  }
   function expire() {
     if (!ready) return
     ready = false; generation++; clearTimeout(timer); pending = {}; csrf = ''
@@ -91,10 +115,15 @@ window.vps = (() => {
     window.addEventListener('focus',async()=>{if(Date.now()-lastCheck<30000 || !ready)return;lastCheck=Date.now();try{await flush();const d=await json('/api/settings');if(Object.keys(pending).length || Object.keys(inFlight).length || Object.keys(revisions).some(k=>(d.revisions[k] || 0)<revisions[k]))return;revisions=d.revisions;values=d.values;window.dispatchEvent(new Event('vps-settings'))}catch{}})
   }
   async function bootstrap() {
-    const r=await nativeFetch('/api/auth/session',{cache:'no-store'}); if(!r.ok) throw new Error('无法确认运行模式')
-    status=await r.json(); if(!['vps','browser'].includes(status.mode))throw new Error('未知运行模式')
+    setAccessState('unknown')
+    status=await withTimeout(async signal => {
+      const r=await nativeFetch('/api/auth/session',{cache:'no-store',signal}); if(!r.ok) throw new Error('无法确认运行模式')
+      return r.json()
+    })
+    if(!status || !['vps','browser'].includes(status.mode))throw new Error('未知运行模式')
     if(!isVps())return
-    if(!status.authenticated) await new Promise(resolve=>{
+    if(typeof status.authenticated !== 'boolean') throw new Error('无效的会话状态')
+    if(!status.authenticated) await new Promise(()=>{
       const form=document.getElementById('access-form'), error=document.getElementById('access-error'), button=form.querySelector('button[type=submit]')
       button.textContent=status.registrationRequired?'注册管理员':'登录'
       if(status.registrationRequired) {
@@ -106,9 +135,14 @@ window.vps = (() => {
         const data=await response.json();if(!response.ok)throw new Error(response.status===429?'请等待 '+response.headers.get('Retry-After')+' 秒后重试':data.error)
         form.reset();location.reload()
       }catch(err){error.textContent=err.message}finally{button.disabled=false}}
+      setAccessState('login')
     })
     csrf=status.csrfToken;ready=true
-    const data=await json('/api/settings');values=data.values;revisions=data.revisions;controls()
+    try {
+      const data=await withTimeout(()=>json('/api/settings'));values=data.values;revisions=data.revisions;controls()
+    } catch(e) {
+      ready=false;csrf='';controllers.forEach(c=>c.abort());controllers.clear();throw e
+    }
   }
   async function validateSession() {
     if(!isVps()) return true
@@ -123,5 +157,5 @@ window.vps = (() => {
   }
   window.addEventListener?.('pagehide',saveOnHide)
   if(typeof document!=='undefined') document.addEventListener('visibilitychange',()=>{if(document.hidden)saveOnHide()})
-  return {bootstrap,isVps,storage,request,validateSession,flushSettings:flush}
+  return {bootstrap,isVps,storage,request,validateSession,flushSettings:flush,setAccessState}
 })()

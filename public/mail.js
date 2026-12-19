@@ -167,17 +167,17 @@
 
   const unlockAccess = () => {
     sessionStorage.setItem(CONFIG.ACCESS_SESSION_KEY, CONFIG.ACCESS_SESSION_VERSION)
-    document.body.classList.remove('access-locked')
+    window.vps.setAccessState('ready')
   }
 
   const initAccessGate = () => {
     if (!CONFIG.ACCESS_GATE_ENABLED || window.vps.isVps()) {
-      document.body.classList.remove('access-locked')
+      window.vps.setAccessState('ready')
       return
     }
 
     if (isAccessGranted()) {
-      document.body.classList.remove('access-locked')
+      window.vps.setAccessState('ready')
       return
     }
 
@@ -201,6 +201,7 @@
 
     username.value = ''
     password.value = ''
+    window.vps.setAccessState('login')
     username.focus()
   }
 
@@ -1961,7 +1962,6 @@
   const init = async () => {
     await window.vps.bootstrap()
     if (CONFIG.ACCESS_GATE_ENABLED && !window.vps.isVps()) migrateLegacyAccessCredentials()
-    initAccessGate()
     await loadStoreState()
     window.addEventListener('vps-settings', () => { $('#mail-limit').value = mailLimitSetting(); window.dispatchEvent(new Event('resize')) })
     normalizeStorage()
@@ -1973,14 +1973,13 @@
     bindEvents()
     initLayout()
     window.mailApp = { closeModal: closeAllModals }
+    initAccessGate()
   }
 
   document.addEventListener('DOMContentLoaded', () => {
     init().catch(err => {
       console.error('Init failed:', err)
-      document.body.classList.add('access-locked')
-      $('#access-error').textContent = '连接或初始化失败，请刷新重试'
-      $('#access-form').onsubmit = e => { e.preventDefault(); location.reload() }
+      window.vps.setAccessState('error', '连接或初始化失败：' + err.message + '。请重试。')
     })
   })
 })()
