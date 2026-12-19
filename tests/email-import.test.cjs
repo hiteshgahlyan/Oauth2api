@@ -38,12 +38,12 @@ test('browser import replaces complete record, keeps position/groups and counts 
   for (const field of ['lastRefreshAt', 'refreshStatus', 'refreshError']) assert.equal(a[field], null);
   assert.ok(app.state.groups.includes('old'));
   assert.ok(!app.state.groups.includes('discarded'));
-  assert.equal(app.getToast(), '新增 1 条，覆盖 1 条');
+  assert.equal(app.getToast(), '读到 5 行，有效 4 条，文件内重复邮箱 2 条（保留最后一条），无效跳过 1 条（密码和 Token 都空 1）。新增 1 条，覆盖已有 1 条，库里共 3 条');
   assert.equal(JSON.parse(app.storage.get('emailData'))[2].password, 'p4');
   await app.appendImportedItems([{email:'a@example.com', password:'p5'}]);
-  assert.equal(app.getToast(), '新增 0 条，覆盖 1 条');
+  assert.match(app.getToast(), /新增 0 条，覆盖已有 1 条，库里共 3 条/);
   await app.appendImportedItems([]);
-  assert.equal(app.getToast(), '没有可导入的有效邮箱记录');
+  assert.match(app.getToast(), /没有有效记录/);
 });
 test('format regression: CSV, swapped four fields, notes and original groups', () => {
   const app = harness();
@@ -112,4 +112,13 @@ test('server POST finishes before queued PUT takes its snapshot, preserving impo
   assert.deepEqual(persisted.map(x => [x.email, x.password]), [['a@example.com', 'new'], ['b@example.com', 'added']]);
   assert.equal(app.state.emailData.length, 2);
   assert.equal(app.state.emailData[0].password, 'new');
+});
+test('849 unique accounts survive mixed delimiters and empty passwords with tokens', async () => {
+  const app = harness(); const rt = 'M.C' + 'x'.repeat(800);
+  const lines = Array.from({length:849}, (_,i) => i%3===0 ? `u${i}@o.com----p${i}----cid----${rt}${i}` : i%3===1 ? `u${i}@o.com\t\tcid\t${rt}${i}` : `u${i}@o.com|p${i}|cid|${rt}${i}`);
+  const items = app.parseImportText(lines.join('\r\n'), '----', '默认分组');
+  assert.equal(items.length, 849); assert.equal(items.report.rows, 849);
+  await app.appendImportedItems(items);
+  assert.equal(app.state.emailData.length, 849);
+  assert.equal(JSON.parse(app.storage.get('emailData')).length, 849);
 });
