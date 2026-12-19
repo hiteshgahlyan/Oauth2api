@@ -1126,6 +1126,19 @@
     state.mailData = []
   }
 
+  const mailLimitSetting = () => { const v=localStorage.getItem(CONFIG.MAIL_LIMIT_KEY); return ['10','50','100','all'].includes(v)?v:'50' }
+  const fetchMail = async (params) => {
+    let r
+    try { r = await fetch(CONFIG.API_BASE, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(params), cache:'no-store' }) }
+    catch { throw new Error('网络请求没发出去，请检查连接后重试') }
+    const text = await r.text()
+    let d; try { d = JSON.parse(text) } catch {
+      throw new Error(r.status===504||/timeout|timed out/i.test(text) ? '服务端取信超时，邮件多时先在设置里调小获取数量' : `服务端返回了非 JSON（HTTP ${r.status}），函数可能崩了或被平台截断`)
+    }
+    if (!r.ok) throw new Error(d.error || `请求失败: ${r.status}`)
+    return d
+  }
+
   const loadMailList = (mail, mailbox, notify = false) => {
     if (!mail.refreshToken || !mail.clientId) {
       showToast('该邮箱缺少 Client ID 或 Refresh Token')
@@ -1149,28 +1162,23 @@
       email: mail.email,
       mailbox,
       response_type: 'json',
-      ...(localStorage.getItem(CONFIG.MAIL_LIMIT_KEY) === 'all' ? {} : {limit:Number(localStorage.getItem(CONFIG.MAIL_LIMIT_KEY)) || 2}),
+      ...(mailLimitSetting() === 'all' ? {} : {limit:Number(mailLimitSetting())}),
       password: getPassword()
     }
 
-    return fetch(CONFIG.API_BASE, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(params), cache: 'no-store' })
-      .then(r => {
-        if (!r.ok) {
-          if (r.status === 401) throw new Error(AUTH_ERROR_MESSAGE)
-          return r.json().then(d => { throw new Error(d.error || `请求失败: ${r.status}`) })
-        }
-        return r.json()
-      })
+    showMailSection()
+    $('#mail-table tbody').innerHTML = '<tr><td colspan="4" class="empty">正在取信…</td></tr>'
+    return fetchMail(params)
       .then(d => {
-        const limitSetting = localStorage.getItem(CONFIG.MAIL_LIMIT_KEY) || '2'
+        const limitSetting = mailLimitSetting()
         const allMail = (Array.isArray(d) ? d : []).sort((a,b)=>new Date(b.date)-new Date(a.date))
-        const limit = Number(limitSetting) || 2
+        const limit = Number(limitSetting) || 50
         state.mailData = limitSetting === 'all' ? allMail : allMail.slice(0, limit)
         showMailSection()
         renderMailTable()
         if (notify) showToast(`刷新完成，共获取 ${state.mailData.length} 封邮件`)
       })
-      .catch(err => showToast(err.message || '加载失败'))
+      .catch(err => { state.mailData=[]; $('#mail-pagination-btns').innerHTML=''; const td=document.createElement('td'); td.colSpan=4; td.className='empty'; td.textContent='取信失败：'+(err.message||'未知错误')+'（点刷新重试）'; const tr=document.createElement('tr'); tr.append(td); $('#mail-table tbody').replaceChildren(tr); showToast(err.message || '加载失败') })
       .finally(() => {
         hideLoading()
         refreshButton.disabled = false
@@ -1559,17 +1567,20 @@
   }
   function extractCode(mail) {
     if(!mail)return ''
+    if(mail.code)return mail.code
     const text=[mail.subject,mail.text,typeof mail.html==='string'?mail.html.replace(/<[^>]*>/g,' '):''].filter(Boolean).join(' ')
-    return text.match(/(?:验证码|校验码|verification\s*code|security\s*code|one.time\s*(?:password|code)|OTP)[\s:：\-]*[^\d]{0,24}(\d{4,8})(?!\d)/i)?.[1]||''
+    return text.match(/(?:验证码|校验码|安全代码|动态码|verification\s*code|security\s*code|launch\s*code|one.time\s*(?:password|code)|\bcode\b|OTP)[\s:：\-]*(?:is\s*)?[^\d]{0,16}(\d{4,8})(?!\d)/i)?.[1]
+      || text.match(/(\d{4,8})[^\d]{0,16}(?:is your|是您的|是你的)/i)?.[1] || ''
   }
+  const newestCodeMail = rows => [...rows].sort((a,b)=>new Date(b.date)-new Date(a.date)).map(mail=>({mail,code:extractCode(mail)})).find(x=>x.code) || null
   function updateDrawerOtp() {
-    const code=extractCode([...state.mailData].sort((a,b)=>new Date(b.date)-new Date(a.date))[0])
-    const root=$('#drawer-otp');root.replaceChildren();const label=document.createElement('p');label.textContent='最新邮件验证码';const b=document.createElement('button');b.className='big-code full';b.textContent=code||'暂无验证码';b.onclick=()=>code&&copyText(code);root.append(label,b)
+    const found=newestCodeMail(state.mailData); const code=found?.code||''
+    const root=$('#drawer-otp');root.replaceChildren();const label=document.createElement('p');label.textContent=found?`最近验证码 · ${found.mail.send||''} · ${formatDateTime(found.mail.date)}`:'最近验证码';const b=document.createElement('button');b.className='big-code full';b.textContent=code||'暂无验证码';b.onclick=()=>code&&copyText(code);root.append(label,b)
   }
   // ---- 接码台 ----
   // 域名邮箱历史走后端 otpList（单次窗口上限 24h，见 domain-mail/constants.js），
   // 监听走 otp；微软邮箱后端没有历史接口，监听到的码累积在 localStorage。
-  let otpDomains=[], otpDomainRecords=[], otpConnected=null, otpNextAt=0, otpTick=null, otpLastCheck=0, otpAudio=null, otpCurrent=null
+  let otpDomains=[], otpDomainRecords=[], otpConnected=null, otpNextAt=0, otpTick=null, otpLastCheck=0, otpAudio=null, otpCurrent=null, otpNote=''
   const otpJson=(key,fallback)=>{try{return JSON.parse(nativeStorage.getItem(key))??fallback}catch{return fallback}}
   const otpLocalHistory=()=>otpJson('otpLocalHistory',[])
   const otpUsed=()=>new Set(otpJson('otpUsedCodes',[]))
@@ -1670,7 +1681,7 @@
     const el=$('#otp-state');if(!el)return
     if(!otpTimer){el.textContent=extra||'未开始监听';return}
     const left=Math.max(0,Math.ceil((otpNextAt-Date.now())/1000))
-    el.textContent=`监听中 · ${otpLastCheck?'上次检查 '+new Date(otpLastCheck).toLocaleTimeString():'首次检查中'} · ${left} 秒后刷新`+(extra?` · ${extra}`:'')
+    el.textContent=`监听中 · ${otpLastCheck?'上次检查 '+new Date(otpLastCheck).toLocaleTimeString():'首次检查中'} · ${left} 秒后刷新`+((extra??otpNote)?` · ${extra??otpNote}`:'')
   }
   function stopOtp(message){
     clearInterval(otpTimer);clearInterval(otpTick);otpTimer=null;otpTick=null;otpEpoch++;otpBusy=false
@@ -1712,12 +1723,14 @@
         if(d.code)record={code:d.code,address:d.recipient||value.slice(7),from:d.from,subject:d.subject,receivedAt:d.receivedAt,messageId:d.messageId,kind:'domain'}
       } else {
         const item=getEmailData().find(i=>'ms:'+emailRecordKey(i)===value);if(!item)throw new Error('请选择地址')
-        const r=await fetch(CONFIG.API_BASE,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:item.email,client_id:item.clientId,refresh_token:item.refreshToken,mailbox:'INBOX',limit:5,response_type:'json',password:getPassword()}),cache:'no-store'})
-        const d=await r.json();if(!r.ok)throw new Error(d.error||'查询失败')
-        // 只认最新一封：旧码不该冒充新码（沿用原逻辑）
-        const mail=Array.isArray(d)?[...d].sort((a,b)=>new Date(b.date)-new Date(a.date))[0]:null
-        const code=extractCode(mail)
-        if(code)record={code,address:item.email,from:mail.send||mail.from,subject:mail.subject,receivedAt:mail.date,kind:'ms'}
+        const settled=await Promise.allSettled(['INBOX','Junk'].map(mailbox=>fetchMail({email:item.email,client_id:item.clientId,refresh_token:item.refreshToken,mailbox,limit:10,response_type:'json',password:getPassword()})))
+        const ok=settled.filter(x=>x.status==='fulfilled')
+        if(!ok.length)throw settled[0].reason
+        otpNote=ok.length<2?'垃圾箱没查成，只看了收件箱':''
+        const rows=ok.flatMap(x=>Array.isArray(x.value)?x.value:[])
+        const found=newestCodeMail(rows)
+        if(found)record={code:found.code,address:item.email,from:found.mail.send||found.mail.from,subject:found.mail.subject,receivedAt:found.mail.date,kind:'ms'}
+        else otpNote=rows.length?`查了最近 ${rows.length} 封（含垃圾箱），还没验证码`:'收件箱和垃圾箱都是空的'
       }
       if(epoch!==otpEpoch)return
       otpLastCheck=Date.now()
@@ -1726,7 +1739,7 @@
       if(record){otpRemember(record);renderOtpRecords()}
       if(isNew)notifyNewCode()
       renderOtpState()
-    }catch(e){if(epoch===otpEpoch)renderOtpState(e.message)}finally{if(epoch===otpEpoch)otpBusy=false}
+    }catch(e){if(epoch===otpEpoch){otpNote='取信失败：'+e.message;otpLastCheck=Date.now();renderOtpState()}}finally{if(epoch===otpEpoch)otpBusy=false}
   }
   async function createDomainAddress({domain,prefix='',length=8,note=''}) {
     if(!domain)throw new Error('请选择域名')
@@ -1781,7 +1794,7 @@
     await window.vps.flushSettings?.()
     refreshGroupControls(data.settings[CONFIG.IMPORT_GROUP_KEY] || CONFIG.DEFAULT_GROUP)
     $('#toolbar-password').value=getPassword()
-    $('#mail-limit').value=localStorage.getItem(CONFIG.MAIL_LIMIT_KEY)||'2'
+    $('#mail-limit').value=mailLimitSetting()
     $('#worker-origin').value=nativeStorage.getItem('domainWorkerOrigin')||''
     $('#worker-token').value=nativeStorage.getItem('domainWorkerToken')||''
     renderTable();showToast('恢复完成')
@@ -1860,11 +1873,11 @@
     if (CONFIG.ACCESS_GATE_ENABLED && !window.vps.isVps()) migrateLegacyAccessCredentials()
     initAccessGate()
     await loadStoreState()
-    window.addEventListener('vps-settings', () => { $('#mail-limit').value = localStorage.getItem(CONFIG.MAIL_LIMIT_KEY) || '2'; window.dispatchEvent(new Event('resize')) })
+    window.addEventListener('vps-settings', () => { $('#mail-limit').value = mailLimitSetting(); window.dispatchEvent(new Event('resize')) })
     normalizeStorage()
     refreshGroupControls()
     $('#toolbar-password').value = getPassword()
-    $('#mail-limit').value = localStorage.getItem(CONFIG.MAIL_LIMIT_KEY) || '2'
+    $('#mail-limit').value = mailLimitSetting()
     $('#per-page').value = String(state.itemsPerPage)
     renderTable()
     bindEvents()
