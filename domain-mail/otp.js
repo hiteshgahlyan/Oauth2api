@@ -1,5 +1,5 @@
 'use strict';
-const strong = ['验证码','驗證碼','校验码','校驗碼','动态码','動態碼','登录码','登入碼','安全码','安全碼','一次性密码','一次性密碼','短信码','确认码','確認碼','verification code','security code','authentication code','confirmation code','login code','sign-in code','sign in code','one-time password','one time password','one-time code','one time code','passcode','OTP','2FA code'];
+const strong = ['验证码','驗證碼','校验码','校驗碼','动态码','動態碼','登录码','登入碼','安全码','安全碼','一次性密码','一次性密碼','短信码','确认码','確認碼','verification code','security code','authentication code','confirmation code','login code','sign-in code','sign in code','one-time password','one time password','one-time code','one time code','passcode','OTP','2FA code','安全代码','安全代碼','验证代码','驗證代碼','登录代码','动态密码','launch code','sign-in attempt'];
 const weak = ['验证','驗證','校验','認證','认证','登录','登入','verify','verification','authenticate','authentication','code'];
 const keywordLookback = 40 + Math.max(...strong.concat(weak).map(word => word.length));
 function htmlText(value) {
@@ -72,8 +72,8 @@ function extractOtp({ subject = '', text = '', html = '' } = {}) {
             if (code.length === 4 && +code >= 1900 && +code <= 2099) continue;
             const before = value.slice(Math.max(0,start-60),start), after = value.slice(end,end+30);
             if (/(?:订单号|订单编号|流水号|交易号|用户\s*ID|客户编号|账户尾号|order|invoice|tracking|reference|card ending|电话|電話|phone|tel)\s*[:：#-]?\s*$/i.test(before)) continue;
-            if (/[¥￥$€£]\s*$|(?:USD|CNY|RMB|EUR)\s*$/i.test(before) || /^(?:[.,]\d|\s*(?:元|美元|USD\b|CNY\b|RMB\b|EUR\b))/i.test(after)) continue;
-            if (/\d[ /().+-]\s*$/.test(before) || /^\s*[ /().+-]\d/.test(after) || /^\s*[年月日]/.test(after)) continue;
+            if (/[¥￥$€£]\s*$|(?:USD|CNY|RMB|EUR)\s*$/i.test(before) || /^(?:\.\d|,\d{3}(?!\d)|\s*(?:元|美元|USD\b|CNY\b|RMB\b|EUR\b))/i.test(after)) continue;
+            if (/\d[ /().+-]\s*$/.test(before) || /^\s*[\/()+-]\d/.test(after) || /^[.,]\d{3}(?!\d)/.test(after) || /^\.\d/.test(after) || /^\s*[年月日]/.test(after)) continue;
             let best = null;
             // Keywords are short and ordered; only inspect the local window.
             while (nearby < keywords.length && keywords[nearby].start < start-keywordLookback) nearby++;
