@@ -413,7 +413,7 @@
       <tr data-index="${item.index}">
         <td class="check-col"><input type="checkbox" data-index="${item.index}" ${state.selectedItems.includes(String(item.index)) ? 'checked' : ''}></td>
         <td class="seq-cell"><span class="status-dot ${health(item)}" title="${healthLabel[health(item)]}">●</span></td>
-        <td title="${escapeHtml(item.email)}">
+        <td class="cell-email" title="${escapeHtml(item.email)}">
           <div class="copy-cell">
             <span>${escapeHtml(item.email)}</span>
             <button class="copy-btn" data-action="copy-email" title="复制邮箱">▣</button>
@@ -422,15 +422,15 @@
             ${item.lastRefreshAt ? (item.refreshStatus === 'failed' ? '刷新失败' : '刷新成功') + ' · ' + new Date(item.lastRefreshAt).toLocaleString() : '尚未刷新'}
           </small>
         </td>
-        <td>
+        <td class="cell-password" data-label="密码">
           <div class="copy-cell">
             <span class="masked-password">••••••••</span><button class="copy-btn" data-action="eye" aria-label="显示或隐藏密码">◉</button>
             <button class="copy-btn" data-action="copy-password" title="复制密码">▣</button>
           </div>
         </td>
-        <td class="tag-cell"><span class="tag">${escapeHtml(item.group)}</span></td>
-        <td><select class="row-status" aria-label="标记">${['未用','已用','异常'].map(v => `<option ${v === item.status ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td title="${escapeHtml(item.note)}">${item.note ? escapeHtml(item.note) : '<span class="note-empty">暂无备注</span>'}</td>
-        <td>
+        <td class="tag-cell" data-label="分组"><span class="tag">${escapeHtml(item.group)}</span></td>
+        <td class="cell-status" data-label="标记"><select class="row-status" aria-label="标记">${['未用','已用','异常'].map(v => `<option ${v === item.status ? 'selected' : ''}>${v}</option>`).join('')}</select></td><td class="cell-note" data-label="备注" title="${escapeHtml(item.note)}">${item.note ? escapeHtml(item.note) : '<span class="note-empty">暂无备注</span>'}</td>
+        <td class="cell-actions">
           <div class="actions">
             <button class="link-btn" data-action="otp">验证码</button><details><summary>更多</summary><button class="link-btn" data-action="note">备注</button>
             <button class="link-btn" data-action="inbox">查看邮件</button>
@@ -1137,9 +1137,9 @@
 
     tbody.innerHTML = pageData.map((item, i) => `
       <tr data-index="${start + i}">
-        <td title="${escapeHtml(item.send)}">${escapeHtml(item.send)}</td>
-        <td title="${escapeHtml(item.subject)}">${escapeHtml(item.subject || '(无主题)')}</td>
-        <td title="${escapeHtml(item.date)}">${escapeHtml(formatDateTime(item.date))}</td>
+        <td class="cell-from" data-label="发件人" title="${escapeHtml(item.send)}">${escapeHtml(item.send)}</td>
+        <td class="cell-subject" title="${escapeHtml(item.subject)}">${escapeHtml(item.subject || '(无主题)')}</td>
+        <td class="cell-date" data-label="日期" title="${escapeHtml(item.date)}">${escapeHtml(formatDateTime(item.date))}</td>
         <td>
           <div class="actions">
             <button class="link-btn" data-action="view">查看</button>
@@ -1450,7 +1450,7 @@
     $$('#main-nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===name))
     document.body.classList.remove('nav-open')
     if(name==='domain') safeRun(loadDomains)()
-    if(name==='otp') { fillOtpAddresses(); safeRun(loadOtpDomainAddresses)() }
+    if(name==='otp') { fillOtpAddresses(); renderOtpRecords(); loadOtpDomainAddresses() }
   }
   async function domainApi(body, connection) {
     let url='/api/domain-mail',headers={'Content-Type':'application/json'}
@@ -1509,55 +1509,177 @@
     const code=extractCode([...state.mailData].sort((a,b)=>new Date(b.date)-new Date(a.date))[0])
     const root=$('#drawer-otp');root.replaceChildren();const label=document.createElement('p');label.textContent='最新邮件验证码';const b=document.createElement('button');b.className='big-code full';b.textContent=code||'暂无验证码';b.onclick=()=>code&&copyText(code);root.append(label,b)
   }
+  // ---- 接码台 ----
+  // 域名邮箱历史走后端 otpList（单次窗口上限 24h，见 domain-mail/constants.js），
+  // 监听走 otp；微软邮箱后端没有历史接口，监听到的码累积在 localStorage。
+  let otpDomains=[], otpDomainRecords=[], otpConnected=null, otpNextAt=0, otpTick=null, otpLastCheck=0, otpAudio=null, otpCurrent=null
+  const otpJson=(key,fallback)=>{try{return JSON.parse(nativeStorage.getItem(key))??fallback}catch{return fallback}}
+  const otpLocalHistory=()=>otpJson('otpLocalHistory',[])
+  const otpUsed=()=>new Set(otpJson('otpUsedCodes',[]))
+  const otpKey=r=>r.messageId?`m:${r.messageId}`:`${r.address}|${r.code}|${r.receivedAt||''}`
+  function otpMarkUsed(record){if(!record)return;const used=otpUsed();used.add(otpKey(record));nativeStorage.setItem('otpUsedCodes',JSON.stringify([...used].slice(-500)));renderOtpRecords()}
+  function otpRemember(record){
+    if(!record?.code)return
+    const list=otpLocalHistory().filter(r=>otpKey(r)!==otpKey(record))
+    list.unshift(record)
+    nativeStorage.setItem('otpLocalHistory',JSON.stringify(list.slice(0,100)))
+  }
+  const groupCode=code=>/^\d{6}$/.test(code)?`${code.slice(0,3)} ${code.slice(3)}`:/^\d{8}$/.test(code)?`${code.slice(0,4)} ${code.slice(4)}`:code
+  const senderName=from=>String(from||'未知发件人').replace(/<[^>]*>/g,'').replace(/^"|"$/g,'').trim()||String(from||'未知发件人')
+  function agoText(value){
+    const t=new Date(value).getTime();if(!t)return ''
+    const s=Math.max(0,Math.round((Date.now()-t)/1000))
+    if(s<60)return '刚刚'
+    if(s<3600)return `${Math.floor(s/60)} 分钟前`
+    if(s<86400)return `${Math.floor(s/3600)} 小时前`
+    return formatDateTime(value)
+  }
+  function setOtpStatus(state,text){
+    $('#otp-status-dot').className='otp-status-dot '+state
+    $('#otp-status-text').textContent=text
+    $('#otp-goto-settings').hidden=state!=='bad'
+  }
+  function updateOtpControls(){
+    const has=!!$('#otp-address').value, listening=!!otpTimer
+    $('#otp-start').disabled=!has||listening
+    $('#otp-stop').disabled=!listening
+    $('#otp-copy-address').disabled=!has
+    $('#otp-copy').disabled=!otpCode
+    $('#otp-new-address').disabled=!otpDomains.length
+    $('#otp-domain-pick').hidden=otpDomains.length<2
+    $('#otp-empty').hidden=has
+    $('#otp-main').hidden=!has
+  }
   async function loadOtpDomainAddresses() {
-    const {domains}=await domainApi({action:'domains'})
-    const pages=await Promise.all(domains.map(async domain=>{
-      const items=[]
-      for(let offset=0;;offset+=100) {const p=await domainApi({action:'addresses',domain,limit:100,offset});items.push(...p.items);if(!p.hasMore)break}
-      return {items}
-    }))
-    await loadOtpRecords(domains)
-    if(!$('#otp-section').classList.contains('active'))return
-    const select=$('#otp-address'),known=new Set([...select.options].map(o=>o.value))
-    for(const p of pages)for(const item of p.items){const value='domain:'+item.address;if(!known.has(value)){select.add(new Option(item.address,value));known.add(value)}}
+    // 连接失败不弹 toast 挡路，状态写进顶部状态条，微软邮箱仍可接码。
+    try {
+      const {domains}=await domainApi({action:'domains'})
+      otpDomains=domains;otpConnected=true
+      setOtpStatus('ok',window.vps.isVps()?'域名邮箱已连接（同源服务）':'Worker 已连接')
+      const pick=$('#otp-domain'),prev=pick.value
+      pick.replaceChildren(...domains.map(v=>new Option(v,v)));if(domains.includes(prev))pick.value=prev
+      const pages=await Promise.all(domains.map(async domain=>{
+        const items=[]
+        for(let offset=0;;offset+=100) {const p=await domainApi({action:'addresses',domain,limit:100,offset});items.push(...p.items);if(!p.hasMore)break}
+        return items
+      }))
+      const select=$('#otp-address'),known=new Set([...select.options].map(o=>o.value))
+      for(const items of pages)for(const item of items){const value='domain:'+item.address;if(!known.has(value)){select.add(new Option(item.address,value));known.add(value)}}
+      await loadOtpRecords(domains)
+    } catch(e) {
+      otpDomains=[];otpConnected=false;otpDomainRecords=[]
+      setOtpStatus('bad',/配置 Worker/.test(e.message)?'Worker 未配置，域名邮箱暂不可用':'域名邮箱连接失败：'+e.message)
+      renderOtpRecords()
+    }
+    updateOtpControls()
   }
   async function loadOtpRecords(domains) {
-    const root=$('#otp-records');root.replaceChildren()
-    for(const domain of domains) {
-      let offset=0
-      const more=document.createElement('button');more.className='btn';more.textContent=domain+' · 加载更多验证码'
-      const load=async()=>{
-        const p=await domainApi({action:'otpList',domain,limit:100,offset});offset+=100
-        for(const item of p.items) {
-          const b=document.createElement('button');b.className='address-row full';b.textContent=`${item.recipient} · ${item.code} · ${item.subject||''} · ${formatDateTime(item.receivedAt)}`
-          b.onclick=safeRun(async()=>{const {message}=await domainApi({action:'get',id:item.messageId});const dialog=document.createElement('dialog'),pre=document.createElement('pre'),close=document.createElement('button');pre.textContent=message.text||message.html||'(无正文)';close.textContent='关闭';close.onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();dialog.append(close,pre);document.body.append(dialog);dialog.showModal()});root.insertBefore(b,more)
-        }
-        more.hidden=!p.hasMore
-      }
-      more.onclick=safeRun(load);root.append(more);await load()
+    const to=Date.now()+1, from=to-86399999
+    const pages=await Promise.all(domains.map(domain=>domainApi({action:'otpList',domain,limit:50,offset:0,from,to}).then(p=>p.items).catch(()=>[])))
+    otpDomainRecords=pages.flat().map(i=>({code:i.code,address:i.recipient,from:i.from,subject:i.subject,receivedAt:i.receivedAt,messageId:i.messageId,kind:'domain'}))
+    renderOtpRecords()
+  }
+  function renderOtpRecords() {
+    const root=$('#otp-records');if(!root)return
+    const seen=new Set(), used=otpUsed()
+    const records=[...otpDomainRecords,...otpLocalHistory()]
+      .filter(r=>r.code&&!seen.has(otpKey(r))&&seen.add(otpKey(r)))
+      .sort((a,b)=>new Date(b.receivedAt||0)-new Date(a.receivedAt||0)).slice(0,50)
+    root.replaceChildren()
+    if(!records.length){const p=document.createElement('p');p.className='otp-records-empty';p.textContent='还没有收到验证码。选好地址点「开始监听」，码到了会出现在这里。';root.append(p);return}
+    for(const r of records){
+      const isUsed=used.has(otpKey(r))
+      const b=document.createElement('button');b.type='button';b.className='otp-record'+(isUsed?' used':'')
+      const code=document.createElement('span');code.className='otp-record-code';code.textContent=groupCode(r.code)
+      const meta=document.createElement('span');meta.className='otp-record-meta'
+      meta.textContent=`${senderName(r.from)} · ${agoText(r.receivedAt)}`
+      const addr=document.createElement('span');addr.className='otp-record-addr';addr.textContent=r.address||''
+      const tag=document.createElement('span');tag.className='otp-record-tag';tag.textContent=isUsed?'已用':'未用'
+      b.append(code,meta,addr,tag)
+      b.title='点击复制并标记已用'
+      b.onclick=async()=>{await copyText(r.code,'验证码');otpMarkUsed(r)}
+      root.append(b)
     }
   }
   function fillOtpAddresses() {
     const selected=$('#otp-address').value
     $('#otp-address').replaceChildren(...getEmailData().map(i=>new Option(i.email,'ms:'+i.email)),...domainRows.map(i=>new Option(i.address,'domain:'+i.address)))
     if([...$('#otp-address').options].some(o=>o.value===selected))$('#otp-address').value=selected
+    updateOtpControls()
   }
-  function openOtp(value) {page('otp');if(![...$('#otp-address').options].some(o=>o.value===value))$('#otp-address').add(new Option(value.slice(value.indexOf(':')+1),value));$('#otp-address').value=value;startOtp()}
-  function stopOtp(){clearInterval(otpTimer);otpEpoch++;otpBusy=false;if($('#otp-state'))$('#otp-state').textContent='已停止'}
-  function startOtp(){stopOtp();otpHistory=[];otpCode='';$('#otp-code').textContent='—';$('#otp-history').textContent='';const epoch=otpEpoch;pollOtp(epoch);otpTimer=setInterval(()=>pollOtp(epoch),10000)}
+  function openOtp(value) {page('otp');if(![...$('#otp-address').options].some(o=>o.value===value))$('#otp-address').add(new Option(value.slice(value.indexOf(':')+1),value));$('#otp-address').value=value;updateOtpControls();startOtp()}
+  function otpIntervalMs(){return Number($('#otp-interval').value||5)*1000}
+  function renderOtpState(extra){
+    const el=$('#otp-state');if(!el)return
+    if(!otpTimer){el.textContent=extra||'未开始监听';return}
+    const left=Math.max(0,Math.ceil((otpNextAt-Date.now())/1000))
+    el.textContent=`监听中 · ${otpLastCheck?'上次检查 '+new Date(otpLastCheck).toLocaleTimeString():'首次检查中'} · ${left} 秒后刷新`+(extra?` · ${extra}`:'')
+  }
+  function stopOtp(message){
+    clearInterval(otpTimer);clearInterval(otpTick);otpTimer=null;otpTick=null;otpEpoch++;otpBusy=false
+    if($('#otp-state')){renderOtpState(typeof message==='string'?message:'已停止');updateOtpControls()}
+  }
+  function startOtp(){
+    if(!$('#otp-address').value)return
+    stopOtp();const epoch=otpEpoch;otpLastCheck=0
+    if($('#otp-sound').checked){try{otpAudio??=new (window.AudioContext||window.webkitAudioContext)();otpAudio.resume()}catch{}}
+    const run=()=>{otpNextAt=Date.now()+otpIntervalMs();pollOtp(epoch)}
+    run();otpTimer=setInterval(run,otpIntervalMs());otpTick=setInterval(()=>renderOtpState(),250)
+    updateOtpControls();renderOtpState()
+  }
+  function notifyNewCode(){
+    const box=$('#otp-code-box');box.classList.remove('otp-flash');void box.offsetWidth;box.classList.add('otp-flash')
+    navigator.vibrate?.([120,60,120])
+    if($('#otp-sound').checked&&otpAudio){
+      const t=otpAudio.currentTime
+      for(const [i,f] of [880,1318].entries()){
+        const o=otpAudio.createOscillator(),g=otpAudio.createGain()
+        o.frequency.value=f;g.gain.setValueAtTime(.12,t+i*.14);g.gain.exponentialRampToValueAtTime(.001,t+i*.14+.22)
+        o.connect(g).connect(otpAudio.destination);o.start(t+i*.14);o.stop(t+i*.14+.25)
+      }
+    }
+  }
+  function showOtpCode(record){
+    otpCurrent=record;otpCode=record?.code||''
+    $('#otp-code').textContent=record?groupCode(record.code):'—'
+    $('#otp-code-meta').textContent=record?`${senderName(record.from)} · ${agoText(record.receivedAt)}${record.receivedAt?'（'+formatDateTime(record.receivedAt)+'）':''}`:'等待验证码，到了会自动显示'
+    $('#otp-code-subject').textContent=record?.subject||''
+    updateOtpControls()
+  }
   async function pollOtp(epoch) {
     if(otpBusy)return;otpBusy=true
     try {
-      const value=$('#otp-address').value;let code=''
-      if(value.startsWith('domain:'))code=(await domainApi({action:'otp',address:value.slice(7)})).code||''
-      else {
+      const value=$('#otp-address').value;let record=null
+      if(value.startsWith('domain:')){
+        const d=await domainApi({action:'otp',address:value.slice(7)})
+        if(d.code)record={code:d.code,address:d.recipient||value.slice(7),from:d.from,subject:d.subject,receivedAt:d.receivedAt,messageId:d.messageId,kind:'domain'}
+      } else {
         const item=getEmailData().find(i=>'ms:'+i.email===value);if(!item)throw new Error('请选择地址')
         const r=await fetch(CONFIG.API_BASE,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:item.email,client_id:item.clientId,refresh_token:item.refreshToken,mailbox:'INBOX',limit:5,response_type:'json',password:getPassword()}),cache:'no-store'})
-        const d=await r.json();if(!r.ok)throw new Error(d.error||'查询失败');code=extractCode(Array.isArray(d)?[...d].sort((a,b)=>new Date(b.date)-new Date(a.date))[0]:null)
+        const d=await r.json();if(!r.ok)throw new Error(d.error||'查询失败')
+        // 只认最新一封：旧码不该冒充新码（沿用原逻辑）
+        const mail=Array.isArray(d)?[...d].sort((a,b)=>new Date(b.date)-new Date(a.date))[0]:null
+        const code=extractCode(mail)
+        if(code)record={code,address:item.email,from:mail.send||mail.from,subject:mail.subject,receivedAt:mail.date,kind:'ms'}
       }
       if(epoch!==otpEpoch)return
-      otpCode=code;$('#otp-code').textContent=code||'等待验证码';if(code&&!otpHistory.includes(code))otpHistory.unshift(code);otpHistory=otpHistory.slice(0,5);$('#otp-history').textContent='最近：'+otpHistory.join(' · ');$('#otp-state').textContent='上次检查 '+new Date().toLocaleTimeString()
-    }catch(e){if(epoch===otpEpoch)$('#otp-state').textContent=e.message}finally{if(epoch===otpEpoch)otpBusy=false}
+      otpLastCheck=Date.now()
+      const isNew=record&&(!otpCurrent||otpKey(record)!==otpKey(otpCurrent))
+      showOtpCode(record)
+      if(record){otpRemember(record);renderOtpRecords()}
+      if(isNew)notifyNewCode()
+      renderOtpState()
+    }catch(e){if(epoch===otpEpoch)renderOtpState(e.message)}finally{if(epoch===otpEpoch)otpBusy=false}
+  }
+  async function createDomainAddress({domain,prefix='',length=8,note=''}) {
+    if(!domain)throw new Error('请选择域名')
+    prefix=String(prefix).trim().toLowerCase()
+    if(prefix&&!/^[a-z0-9][a-z0-9._+-]*$/.test(prefix))throw new Error('前缀仅支持英文、数字和 . _ + -')
+    const n=Number(length);if(!Number.isInteger(n)||n<4||n>24)throw new Error('随机长度为 4–24')
+    const random=Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>'abcdefghijklmnopqrstuvwxyz0123456789'[v%36]).join('')
+    const address=(prefix?prefix+'-':'')+random+'@'+domain
+    await domainApi({action:'setNote',address,note})
+    return address
   }
   async function backupKey(password,salt,usage) {
     const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey'])
@@ -1635,10 +1757,28 @@
     $('#import-open').onclick=()=>openModal('import-modal')
     $('#drawer-compose').onclick=()=>state.currentMailAccount&&openComposeModal(state.currentMailAccount)
     $('#domain-refresh').onclick=safeRun(loadDomains);$('#domain-select').onchange=safeRun(()=>loadAddresses());$('#domain-next').onclick=safeRun(()=>loadAddresses(true))
-    $('#domain-create').onclick=safeRun(async()=>{const domain=$('#domain-select').value;if(!domain)throw new Error('请选择域名');const prefix=$('#domain-prefix').value.trim().toLowerCase();if(prefix&&!/^[a-z0-9][a-z0-9._+-]*$/.test(prefix))throw new Error('前缀仅支持英文、数字和 . _ + -');const n=Number($('#domain-length').value);if(!Number.isInteger(n)||n<4||n>24)throw new Error('随机长度为 4–24');const random=Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>'abcdefghijklmnopqrstuvwxyz0123456789'[v%36]).join('');const address=(prefix?prefix+'-':'')+random+'@'+domain;await domainApi({action:'setNote',address,note:$('#domain-note').value});await copyText(address);await loadAddresses()})
-    $('#otp-start').onclick=startOtp;$('#otp-stop').onclick=stopOtp;$('#otp-address').onchange=()=>{stopOtp();otpCode='';$('#otp-code').textContent='—';$('#otp-history').textContent=''};$('#otp-copy').onclick=()=>otpCode&&copyText(otpCode)
+    $('#domain-create').onclick=safeRun(async()=>{const address=await createDomainAddress({domain:$('#domain-select').value,prefix:$('#domain-prefix').value,length:$('#domain-length').value,note:$('#domain-note').value});await copyText(address,'地址');await loadAddresses()})
+    $('#otp-start').onclick=startOtp;$('#otp-stop').onclick=()=>stopOtp()
+    $('#otp-address').onchange=()=>{stopOtp('已停止，点开始监听接这个地址的码');showOtpCode(null);$('#otp-code-meta').textContent='验证码会显示在这里'}
+    $('#otp-interval').onchange=()=>{if(otpTimer)startOtp()}
+    $('#otp-copy').onclick=async()=>{if(!otpCode)return;await copyText(otpCode,'验证码');otpMarkUsed(otpCurrent)}
+    $('#otp-copy-address').onclick=()=>{const v=$('#otp-address').value;if(v)copyText(v.slice(v.indexOf(':')+1),'地址')}
+    $('#otp-goto-settings').onclick=()=>page('settings');$('#otp-empty-settings').onclick=()=>page('settings')
+    $('#otp-empty-import').onclick=()=>{page('account');openModal('import-modal')}
+    $('#otp-history-refresh').onclick=()=>loadOtpDomainAddresses()
+    $('#otp-new-address').onclick=safeRun(async()=>{
+      const address=await createDomainAddress({domain:$('#otp-domain').value||otpDomains[0]})
+      const value='domain:'+address
+      if(![...$('#otp-address').options].some(o=>o.value===value))$('#otp-address').add(new Option(address,value))
+      $('#otp-address').value=value;showOtpCode(null)
+      await copyText(address,'新地址');updateOtpControls();startOtp()
+    })
+    // 手机上侧栏收起后，备份入口搬到设置页；桌面恢复原位
+    const backupTools=$('.backup-tools'),sidebar=$('.sidebar'),mobileMq=matchMedia('(max-width:768px)')
+    const placeBackup=()=>{if(mobileMq.matches)$('#settings-content').append(backupTools);else sidebar.append(backupTools)}
+    mobileMq.addEventListener?.('change',placeBackup);placeBackup()
     $('#worker-settings').hidden=window.vps.isVps();$('#worker-origin').value=nativeStorage.getItem('domainWorkerOrigin')||'';$('#worker-token').value=nativeStorage.getItem('domainWorkerToken')||''
-    $('#worker-save').onclick=safeRun(async()=>{const connection=window.mailValidation.validateWorker({origin:$('#worker-origin').value.trim(),token:$('#worker-token').value.trim()});if(!connection.origin)throw new Error('请填写 Worker 地址和 Token');await domainApi({action:'domains'},connection);nativeStorage.setItem('domainWorkerOrigin',connection.origin);nativeStorage.setItem('domainWorkerToken',connection.token);showToast('连接验证成功，已保存')})
+    $('#worker-save').onclick=safeRun(async()=>{const connection=window.mailValidation.validateWorker({origin:$('#worker-origin').value.trim(),token:$('#worker-token').value.trim()});if(!connection.origin)throw new Error('请填写 Worker 地址和 Token');await domainApi({action:'domains'},connection);nativeStorage.setItem('domainWorkerOrigin',connection.origin);nativeStorage.setItem('domainWorkerToken',connection.token);showToast('连接验证成功，已保存');loadOtpDomainAddresses()})
     if($('#vps-controls'))$('#settings-content').append($('#vps-controls'))
     const login=document.createElement('button');login.className='btn';login.textContent='登录设置';login.onclick=openAccessSettingsModal;if(!window.vps.isVps())$('#settings-content').append(login)
     $('#backup-out').onclick=safeRun(exportBackup);$('#backup-in').onclick=()=>$('#backup-file').click();$('#backup-file').onchange=safeRun(async e=>{await restoreBackup(e.target.files[0]);e.target.value=''})
