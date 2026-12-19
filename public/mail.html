@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>邮箱管理</title>
+  <link rel="stylesheet" href="/mail.css">
+  <link rel="stylesheet" href="/layout.css">
+</head>
+<body class="access-locked">
+  <div class="loading-overlay" id="loading-overlay">
+    <div class="spinner"></div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <div class="access-gate" id="access-gate">
+    <form class="access-card" id="access-form" autocomplete="off">
+      <div class="access-icon">✉</div>
+      <h1>邮箱管理</h1>
+      <p>请输入访问账号和密码</p>
+      <label>
+        <span>账号</span>
+        <input type="text" id="access-username" autocomplete="off" placeholder="请输入账号">
+      </label>
+      <label>
+        <span>密码</span>
+        <input type="password" id="access-password" autocomplete="new-password" placeholder="请输入密码">
+      </label>
+      <button class="btn btn-primary access-submit" type="submit">进入管理</button>
+      <div class="access-error" id="access-error"></div>
+    </form>
+  </div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <button class="brand brand-action" id="access-settings-btn" type="button" title="修改登录账号和密码">
+        <div class="brand-icon">✉</div>
+        <div>
+          <h1>邮箱管理</h1>
+          <p>高效管理您的邮箱账户</p>
+        </div>
+      </button>
+
+      <nav id="main-nav" aria-label="主导航">
+        <button data-page="account" class="active">微软邮箱</button><button data-page="domain">域名邮箱</button><button data-page="otp">验证码</button><button data-page="settings">设置</button>
+      </nav><h2 class="side-label">邮箱分组</h2><div id="side-groups"></div>
+      <div class="backup-tools"><p id="backup-reminder">尚未备份</p><button class="btn" id="backup-out">加密备份</button><button class="btn" id="backup-in">恢复备份</button><input type="file" id="backup-file" hidden accept=".json"></div>
+    </aside>
+
+
+
+    <main class="workspace"><button class="btn mobile-nav" id="mobile-nav">☰ 导航</button>
+<section id="domain-section" class="section"><h2>域名邮箱</h2><div class="panel"><label>域名 <select id="domain-select"></select></label><label>前缀 <input id="domain-prefix" placeholder="用途前缀（可选）" maxlength="30"></label><label>随机长度 <input id="domain-length" type="number" min="4" max="24" value="8"></label><label>用途备注 <input id="domain-note" maxlength="256"></label><button class="btn btn-primary" id="domain-create">生成并复制</button><button class="btn" id="domain-refresh">刷新列表</button></div><p id="domain-error" role="status"></p><div id="domain-addresses"></div><button class="btn" id="domain-next">加载更多</button></section>
+<section id="otp-section" class="section"><h2>验证码</h2><div class="otp-panel"><label>选择地址<select id="otp-address"></select></label><button class="btn" id="otp-start">开始轮询（每 10 秒）</button><button class="btn" id="otp-stop">停止</button><p id="otp-state" role="status"></p><div id="otp-code" class="big-code">—</div><button class="btn btn-primary full" id="otp-copy">复制验证码</button><p id="otp-history"></p><div id="otp-records"></div></div></section>
+<section id="settings-section" class="section"><h2>设置</h2><div id="settings-content">      <section class="side-section">
+        <h2>数据管理</h2>
+        <button class="btn btn-primary-soft sidebar-btn" id="filter-export-btn">筛选邮箱导出</button>
+
+        <label class="field">
+          <span>默认获取数量</span>
+          <select id="mail-limit">
+            <option value="1">最近 1 条</option>
+            <option value="2">最近 2 条</option>
+            <option value="5">最近 5 条</option>
+            <option value="10">最近 10 条</option>
+            <option value="all">获取全部</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>接口密码</span>
+          <input type="password" id="toolbar-password" placeholder="访问密码">
+        </label>
+
+        <button class="btn btn-danger-soft sidebar-btn" id="clear-all-btn">清空全部邮箱</button>
+        <button class="btn btn-primary-soft sidebar-btn" id="export-btn">导出邮箱</button>
+      </section>
+<div class="panel" id="worker-settings"><h3>Worker 连接</h3><p>Vercel 模式将地址和长期管理员 Token 保存在 localStorage。同源脚本、浏览器扩展或设备使用者可能读取 Token，并在浏览器外访问全部域名邮件、验证码及修改备注。仅在可信设备使用；仔细核对 HTTPS 地址，验证时 Token 会发送到该地址。泄露后请立即在 Worker 端轮换。</p><label>Worker HTTPS Origin<input id="worker-origin" placeholder="https://worker.example.com"></label><label>管理员 Token<input type="password" id="worker-token" autocomplete="off"></label><button class="btn" id="worker-save">保存并测试</button></div></div></section>
+      <section id="account-section" class="section active">
+        <header class="topbar">
+          <div class="search-control">
+            <span>⌕</span>
+            <input id="search-input" type="text" placeholder="搜索邮箱地址...">
+          </div>
+
+          <div class="topbar-controls"><button class="btn btn-primary" id="import-open">导入邮箱</button>
+            <label class="inline-field">
+              <span>当前分组</span>
+              <select id="group-filter"></select>
+            </label>
+            <button class="btn" id="group-manage-btn">分组管理</button>
+            <button class="btn" id="clear-selected" disabled>已勾选 0 · 清空</button>
+            <span class="record-count" id="record-count">0 条记录</span>
+            <button class="btn btn-primary-soft" id="batch-refresh-token-btn">批量刷新 Token</button>
+            <button class="btn btn-primary-soft" id="top-export-btn">导出邮箱</button>
+          </div>
+
+          <div class="batch-actions">
+            <button class="btn btn-primary" id="batch-move-btn" disabled>批量移动</button>
+            <button class="btn btn-danger" id="batch-delete-btn" disabled>批量删除</button>
+          </div>
+        </header>
+
+        <div id="health-bar" class="health-bar"></div><div class="table-card email-table-card" id="email-table-card">
+          <div class="table-wrap">
+            <table class="table" id="email-table">
+              <colgroup id="email-table-columns">
+                <col><col><col><col><col><col><col><col>
+              </colgroup>
+              <thead>
+                <tr>
+                  <th class="check-col"><input type="checkbox" id="select-all"></th>
+                  <th class="seq-col">健康</th>
+                  <th>邮箱地址</th>
+                  <th>密码</th>
+                  <th>分组</th>
+                  <th>标记</th><th>备注</th>
+                  <th class="action-col">操作</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <footer class="pagination-wrap">
+            <span class="pagination-info" id="pagination-info">共 0 条</span>
+            <select class="per-page" id="per-page">
+              <option value="5">5</option>
+              <option value="10">10</option>
+              <option value="20" selected>20</option>
+              <option value="50">50</option>
+            </select>
+            <div class="pagination" id="pagination-btns"></div>
+          </footer>
+
+        </div>
+      </section>
+
+      <section id="mail-section" class="section">
+        <div id="drawer-otp" class="otp-panel"></div><button class="btn" id="drawer-compose">写邮件</button><header class="mail-header">
+          <button class="btn" id="back-btn">返回</button>
+          <div>
+            <h2 id="mail-title">邮件列表</h2>
+            <div class="mail-header-meta">
+              <span id="mail-subtitle">收件箱</span>
+              <select id="mailbox-switch" class="mailbox-switch">
+                <option value="INBOX">收件箱</option>
+                <option value="Junk">垃圾邮箱</option>
+              </select>
+              <button class="btn mail-refresh-btn" id="mail-refresh-btn" type="button" title="重新获取当前邮箱的邮件">
+                <span class="refresh-icon" aria-hidden="true">↻</span>
+                <span>刷新</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div class="table-card">
+          <div class="table-wrap">
+            <table class="table" id="mail-table">
+              <thead>
+                <tr>
+                  <th>发件人</th>
+                  <th>主题</th>
+                  <th>日期</th>
+                  <th class="action-col">操作</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <footer class="pagination-wrap">
+            <div class="pagination" id="mail-pagination-btns"></div>
+          </footer>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-overlay" id="paste-import-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>粘贴文本导入</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>分组方式</span>
+          <select id="paste-import-mode">
+            <option value="original">按原分组（自动新建）</option>
+            <option value="selected">全部导入所选分组</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>所选分组（无原分组时使用）</span>
+          <select id="paste-import-group"></select>
+        </label>
+        <p class="hint">支持导出的 CSV 或每行一条 TXT：邮箱----密码----Client ID----RefreshToken----分组----备注。两段只需邮箱和密码，四、五段可交换 ID 和 RT，五段末尾为备注。字段含分隔符或换行时请用 CSV。</p>
+        <textarea id="paste-import-text" rows="10" placeholder="user@example.com----password----client_id----refresh_token"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close>取消</button>
+        <button class="btn btn-primary" id="paste-import-confirm">导入</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="filter-export-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>筛选邮箱导出</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body">
+        <p class="hint">直接粘贴混合文本即可。系统会自动提取邮箱、忽略“母号✅”“❌”等尾部文字，并按邮箱地址去重。</p>
+        <textarea id="filter-export-emails" rows="12" placeholder="user1@outlook.com&#10;user2@outlook.com"></textarea>
+        <p class="hint filter-export-summary" id="filter-export-summary">已识别 0 个邮箱，可导出 0 条，未找到 0 个</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close>取消</button>
+        <button class="btn btn-primary" id="filter-export-confirm">导出邮箱</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="access-settings-modal">
+    <div class="modal modal-narrow">
+      <div class="modal-header">
+        <h3>登录设置</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>登录用户名</span>
+          <input type="text" id="access-settings-username" autocomplete="off" placeholder="请输入新的用户名">
+        </label>
+        <label class="field">
+          <span>新密码</span>
+          <input type="password" id="access-settings-password" autocomplete="new-password" placeholder="留空则不修改密码">
+        </label>
+        <label class="field">
+          <span>确认新密码</span>
+          <input type="password" id="access-settings-password-confirm" autocomplete="new-password" placeholder="再次输入新密码">
+        </label>
+        <p class="hint">保存后新的账号密码立即生效，当前已登录会话不会被强制退出。</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close>取消</button>
+        <button class="btn btn-primary" id="access-settings-save">保存设置</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay drawer-overlay" id="group-modal">
+    <aside class="group-drawer">
+      <div class="drawer-header">
+        <h3>分组管理</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="drawer-body">
+        <div class="drawer-summary">
+          <div>
+            <h4>整理邮箱分组</h4>
+            <p>分组只影响邮箱归类，不会改变邮箱内容。</p>
+          </div>
+          <strong><span id="group-total-count">0</span> <small>个分组</small></strong>
+        </div>
+
+        <div class="group-create collapsed" id="group-create">
+          <button class="btn btn-primary drawer-add-btn" id="show-add-group-btn">+ 新建分组</button>
+          <div class="group-create-form">
+            <input type="text" id="new-group-name" placeholder="新分组名称">
+            <button class="btn btn-primary" id="add-group-btn">保存</button>
+          </div>
+        </div>
+
+        <label class="field">
+          <span>合并目标（下方各组共用）</span>
+          <select id="merge-target"></select>
+        </label>
+        <button class="btn" id="merge-all">全部合并到所选分组</button>
+        <h4 class="drawer-subtitle">分组列表</h4>
+        <div class="group-list" id="group-list"></div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="modal-overlay" id="rename-group-modal">
+    <div class="modal modal-narrow">
+      <div class="modal-header">
+        <h3>编辑分组</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>分组名称</span>
+          <input type="text" id="rename-group-name" placeholder="分组名称">
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close>取消</button>
+        <button class="btn btn-primary" id="rename-group-confirm">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="move-modal">
+    <div class="modal modal-narrow">
+      <div class="modal-header">
+        <h3>移动分组</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span>目标分组</span>
+          <select id="move-target-group"></select>
+        </label>
+        <p class="hint" id="move-count">将移动 0 个邮箱</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close>取消</button>
+        <button class="btn btn-primary" id="move-confirm">确认移动</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="compose-modal">
+    <form class="modal" id="compose-form" novalidate>
+      <div class="modal-header">
+        <h3>写邮件</h3>
+        <button type="button" class="icon-btn" data-close aria-label="关闭">×</button>
+      </div>
+      <fieldset class="modal-body">
+        <label class="field">发件账号<input name="sender" readonly></label>
+        <label class="field">收件人<input name="to" type="email" multiple required placeholder="多个地址用逗号分隔"></label>
+        <label class="field">抄送（可选）<input name="cc" type="email" multiple placeholder="多个地址用逗号分隔"></label>
+        <label class="field">主题<input name="subject" required></label>
+        <label class="field">正文格式
+          <select name="format">
+            <option value="text">纯文本</option>
+            <option value="html">HTML 源码</option>
+          </select>
+        </label>
+        <label class="field">正文<textarea name="body" required rows="6"></textarea></label>
+        <label class="field">发信密码（未配置时可留空）
+          <input name="sendPassword" type="password" autocomplete="off" placeholder="发送时保存在此浏览器">
+        </label>
+      </fieldset>
+      <div id="compose-error" role="alert"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn" data-close>取消</button>
+        <button type="submit" class="btn btn-primary" id="compose-send">发送</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="modal-overlay" id="note-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>编辑备注</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body">
+        <textarea id="note-text" rows="6" placeholder="输入备注"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close>取消</button>
+        <button class="btn btn-primary" id="note-confirm">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="delete-confirm-modal">
+    <div class="modal modal-narrow">
+      <div class="modal-header">
+        <h3>确认删除</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body">
+        <p>确定删除选中的 <strong id="delete-confirm-count">0</strong> 个邮箱？删除后无法恢复。</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close>取消</button>
+        <button class="btn btn-danger" id="delete-confirm-submit">确认删除</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="export-modal">
+    <div class="modal modal-narrow">
+      <div class="modal-header">
+        <h3>导出邮箱</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body">
+        <label class="field"><span>范围</span>
+          <select id="export-scope">
+            <option id="scope-selected" value="selected">已勾选</option>
+            <option id="scope-group" value="group">当前分组</option>
+            <option value="all">全部</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="export-mark-used"> 导出后标记已用</label><label class="field"><span>格式</span>
+          <select id="export-format">
+            <option value="4">标准四段（邮箱、密码、ClientID、RefreshToken）</option>
+            <option value="6">六段（含分组、备注）</option>
+            <option value="2">邮箱和密码</option>
+            <option value="csv">CSV（六列，含表头）</option>
+          </select>
+        </label>
+        <label class="field"><span>分隔符（CSV 不适用）</span>
+          <input id="export-delimiter" type="text" value="----">
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close>取消</button>
+        <button class="btn btn-primary" id="export-confirm">导出</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="refresh-token-modal">
+    <div class="modal modal-narrow">
+      <div class="modal-header">
+        <h3>批量刷新 Token</h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body">
+        <p>将刷新 <strong id="refresh-token-count">0</strong> 个邮箱的 Refresh Token。</p>
+        <p class="hint">已勾选邮箱时只刷新勾选项；未勾选时刷新当前分组/搜索结果。</p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close>取消</button>
+        <button class="btn btn-primary" id="refresh-token-confirm">确认刷新</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay mail-modal" id="mail-modal">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <h3 id="mail-modal-title"></h3>
+        <button class="icon-btn" data-close>×</button>
+      </div>
+      <div class="modal-body">
+        <div class="mail-meta">
+          <p><strong>发件人：</strong><span id="mail-modal-sender"></span></p>
+          <p><strong>日期：</strong><span id="mail-modal-date"></span></p>
+        </div>
+        <div class="mail-content" id="mail-modal-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="import-modal"><div class="modal"><div class="modal-header"><h3>导入邮箱</h3><button class="icon-btn" data-close>×</button></div><div class="modal-body">      <section class="side-section">
+        <h2>导入数据</h2>
+        <label class="field">
+          <span>分组方式</span>
+          <select id="import-mode">
+            <option value="original">按原分组（自动新建）</option>
+            <option value="selected">全部导入所选分组</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>所选分组（无原分组时使用）</span>
+          <select id="import-group"></select>
+        </label>
+        <label class="field">
+          <span>分隔符设置</span>
+          <input type="text" id="import-delimiter" value="----" placeholder="----">
+        </label>
+
+        <div class="upload-box" id="upload-box">
+          <div class="upload-icon">☁</div>
+          <p>拖拽或点击上传</p>
+          <small>支持 CSV 和 TXT（2、4、5、6 段）。六段末两项为分组、备注。</small>
+          <input type="file" id="import-file" accept=".txt,.csv">
+        </div>
+
+        <button class="btn btn-primary-soft sidebar-btn" id="paste-import-btn">粘贴文本导入</button>
+      </section>
+
+</div></div></div>
+  <script src="/vps-session.js"></script>
+  <script src="/mail-validation.js"></script>
+  <script src="/mail.js"></script>
+</body>
+</html>
