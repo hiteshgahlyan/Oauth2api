@@ -175,10 +175,12 @@
   .topbar-controls .inline-field>span{display:none}
   .topbar-controls select{width:100%;height:44px;min-height:44px;font-size:15px!important;border-radius:10px;padding:0 10px}
   .record-count{grid-column:4;grid-row:3;width:auto;font-size:13px;color:#8a91a0;text-align:right;white-space:nowrap}
-  /* 统计 chips 随可用宽度换行，数量增长时也不裁切。 */
-  .health-bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:2px 0}
-  .health-bar button{flex:0 1 auto;max-width:100%;overflow-wrap:anywhere;display:flex;align-items:center;gap:6px;min-height:44px;padding:8px 16px;border-radius:99px;font-size:14px;background:#fff}
-  .health-bar button b{font-weight:700;color:#202633}
+  /* 四个统计 pill 固定一排；大数字在各自 pill 内换行，保留完整标签。 */
+  .health-bar{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0 0 12px;padding:2px 0}
+  .health-bar button{min-width:0;max-width:100%;display:flex;flex-wrap:wrap;align-items:center;align-content:center;justify-content:center;column-gap:2px;row-gap:0;min-height:40px;padding:4px 2px;border-radius:20px;font-size:11px;line-height:15px;background:#fff}
+  .health-bar .health-label{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+  .health-bar .status-dot{flex:none;font-size:6px}
+  .health-bar button b{min-width:0;max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;font-weight:700;color:#202633}
   .health-bar button.active{background:var(--primary);border-color:var(--primary);color:#fff}
   .health-bar button.active b{color:#fff}
   .health-bar button.active .status-dot{color:#fff}
@@ -206,9 +208,11 @@
   .sheet-cancel{width:100%;min-height:50px;margin-top:12px;background:#eef0f4;border:0;font-size:16px;font-weight:650;border-radius:12px}
 
   /* --- 邮箱卡片：三行紧凑 --- */
-  #email-table tbody{gap:8px}
-  /* 地址跨到末列，避免操作按钮的固有宽度挤占地址；健康点放到分组行。 */
-  #email-table tr{grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:"check email email email" "health group note note" ". password password actions";gap:2px 8px;padding:10px 12px 8px;border-radius:14px;align-items:center}
+  /* 分组半压左上边框，不占内容行；清除桌面 td 悬停/斑马纹，选中时整卡着色。 */
+  #email-table tbody{gap:14px;padding-top:9px}
+  #email-table tr{position:relative;grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:"check email email email" "health note note note" ". password password actions";gap:2px 8px;padding:10px 12px 8px;border-radius:14px;align-items:center}
+  #email-table tr td{background:transparent}
+  #email-table tr:has(.check-col input:checked){background:var(--primary-selected)}
   #email-table .check-col{grid-area:check;display:grid;place-items:center;min-height:44px}
   #email-table .seq-cell{grid-area:health}
   #email-table .cell-email{grid-area:email;font-size:15px}
@@ -216,11 +220,13 @@
   #email-table .cell-email .email-open{flex:1 1 0;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.5}
   #email-table td[data-label]::before{content:none}
   #email-table td[data-label]{display:block}
-  #email-table .tag-cell{grid-area:group}
-  #email-table .tag{min-width:0;max-width:100%;min-height:24px;height:auto;padding:3px 8px;font-size:12px;border-radius:7px;white-space:normal;overflow-wrap:anywhere}
-  #email-table .cell-note{grid-area:note;font-size:13px;color:#8a91a0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #email-table td.tag-cell{position:absolute;grid-area:auto;top:-9px;left:12px;max-width:calc(100% - 24px);height:18px;overflow:visible;line-height:0}
+  #email-table .tag{display:block;min-width:0;max-width:100%;min-height:0;height:18px;box-sizing:border-box;padding:0 7px;font-size:11px;line-height:16px;border-radius:6px;background:var(--primary-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #email-table td.cell-note{grid-area:note;line-height:18px;font-size:13px;color:#8a91a0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #email-table tr:has(.note-empty){grid-template-areas:"check email email email" "health password password actions"}
+  #email-table tr:has(.note-empty) .cell-note{display:none}
   #email-table .note-empty{display:none}
-  #email-table .cell-password{grid-area:password}
+  #email-table td.cell-password{grid-area:password}
   #email-table .cell-password .copy-cell{gap:2px}
   #email-table .masked-password{font-size:13px;color:#8a91a0;letter-spacing:1px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #email-table .copy-btn{min-width:38px;min-height:44px;font-size:15px;color:#8a91a0}
@@ -230,7 +236,8 @@
   #email-table .actions details{flex:none}
   #email-table .actions summary{min-height:44px;padding:0 12px;font-size:14px;border-radius:10px;list-style:none}
   #email-table .actions details[open]{position:static}
-  #email-table tr:has(details[open]){grid-template-areas:"check email email email" "health group note note" ". password password password" ". actions actions actions"}
+  #email-table tr:has(details[open]){grid-template-areas:"check email email email" "health note note note" ". password password password" ". actions actions actions"}
+  #email-table tr:has(.note-empty):has(details[open]){grid-template-areas:"check email email email" "health password password password" ". actions actions actions"}
   #email-table .actions:has(details[open]){flex-wrap:wrap;justify-content:flex-start}
   #email-table .actions details[open]{flex:1 1 100%}
   #email-table .actions details[open] .link-btn{display:inline-flex;align-items:center;width:auto;margin:6px 6px 0 0}

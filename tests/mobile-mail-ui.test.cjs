@@ -101,16 +101,43 @@ test('breakpoint changes move the original checkbox and restore its desktop plac
   assert.equal(checkbox.onchange, originalListener);
 });
 
-test('bottom navigation only uses SVG and health chips wrap without hidden horizontal scrolling', () => {
+test('bottom navigation only uses SVG and health pills share one mobile row without hidden scrolling', () => {
   assert.doesNotMatch(css, /#main-nav[^{}]*::before/);
   assert.equal((html.match(/class="nav-icon"/g) || []).length, 4);
-  assert.match(rule(mobile, '  .health-bar'), /flex-wrap:wrap/);
+  assert.match(rule(mobile, '  .health-bar'), /display:grid;grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
+  const button = rule(mobile, '  .health-bar button');
+  for (const declaration of ['min-width:0', 'flex-wrap:wrap', 'min-height:40px', 'padding:4px 2px', 'font-size:11px']) {
+    assert.ok(button.includes(declaration), declaration);
+  }
+  assert.match(rule(mobile, '  .health-bar .health-label'), /white-space:nowrap/);
+  assert.match(rule(mobile, '  .health-bar button b'), /max-width:100%;overflow-wrap:anywhere/);
+  assert.doesNotMatch(mobile.slice(mobile.indexOf('  .health-bar{'), mobile.indexOf('  /* --- 批量操作')), /overflow:hidden|text-overflow:ellipsis/);
   assert.doesNotMatch(mobile, /overflow-x:auto|scrollbar-width:none|health-bar::-webkit-scrollbar/);
+});
+
+test('health pills keep full labels and exact large counts in independent wrapping elements', () => {
+  const bar = {}, root = {};
+  let rows = [];
+  const ctx = {$:selector => selector === '#health-bar' ? bar : root,
+    state:{groupFilter:'all', healthFilter:''}, getGroups:() => [], escapeHtml:s => s,
+    getEmailData:() => rows};
+  vm.createContext(ctx);
+  vm.runInContext(part('  const healthLabel', '  let domainRows') +
+    part('  function renderSidebar()', '  function page(name)') + ';globalThis.render=renderSidebar', ctx);
+  for (const count of [1, 849, 1234]) {
+    rows = Array.from({length:count}, () => ({lastRefreshAt:null}));
+    ctx.render();
+    assert.equal((bar.innerHTML.match(/<button /g) || []).length, 4);
+    assert.match(bar.innerHTML, /<span class="health-label">全部<\/span>/);
+    assert.match(bar.innerHTML, /<span class="health-label"><span class="status-dot failed">●<\/span> 刷新失败<\/span> <b>0<\/b>/);
+    assert.ok(bar.innerHTML.includes(`<span class="health-label"><span class="status-dot stale">●</span> 长期未刷</span> <b>${count}</b>`));
+    assert.equal((bar.innerHTML.match(new RegExp(`<b>${count}</b>`, 'g')) || []).length, 2);
+  }
 });
 
 test('email gets the entire card width after the checkbox, wraps and retains a fixed copy button', () => {
   for (const selector of ['  #email-table tr', '  #email-table tr:has(details[open])']) {
-    assert.match(rule(mobile, selector), /"check email email email" "health group note note"/);
+    assert.match(rule(mobile, selector), /"check email email email" "health note note note"/);
   }
   assert.match(rule(mobile, '  #email-table tr'), /32px minmax\(0,1fr\) minmax\(0,1fr\) auto/);
   const email = rule(mobile, '  #email-table .cell-email .email-open');
@@ -120,4 +147,34 @@ test('email gets the entire card width after the checkbox, wraps and retains a f
   assert.match(source, /class="email-open"[^>]*>\$\{escapeHtml\(item.email\)\}<\/button>\s*<button class="copy-btn" data-action="copy-email"/);
   assert.match(baseCss, /\.copy-btn\s*\{\s*flex:\s*0 0 auto/);
   assert.doesNotMatch(mobile, /\.cell-email \.copy-cell span/);
+});
+
+test('mobile group badge sits on the upper left border and long names cannot grow the card', () => {
+  assert.match(rule(mobile, '  #email-table tr'), /position:relative/);
+  const cell = rule(mobile, '  #email-table td.tag-cell');
+  for (const declaration of ['position:absolute', 'grid-area:auto', 'top:-9px', 'left:12px', 'max-width:calc(100% - 24px)', 'overflow:visible']) {
+    assert.ok(cell.includes(declaration), declaration);
+  }
+  const tag = rule(mobile, '  #email-table .tag');
+  for (const declaration of ['height:18px', 'box-sizing:border-box', 'white-space:nowrap', 'overflow:hidden', 'text-overflow:ellipsis', 'background:var(--primary-soft)']) {
+    assert.ok(tag.includes(declaration), declaration);
+  }
+  assert.match(rule(mobile, '  #email-table tbody'), /gap:14px;padding-top:9px/);
+  assert.doesNotMatch(rule(mobile, '  #email-table tr'), /\bgroup\b/);
+  assert.match(rule(mobile, '  #email-table tr:has(.note-empty)'), /"check email email email" "health password password actions"/);
+  assert.match(rule(mobile, '  #email-table tr:has(.note-empty) .cell-note'), /display:none/);
+  // Match the specificity of td[data-label], which otherwise forces columns 1–3.
+  assert.match(rule(mobile, '  #email-table td.cell-note'), /grid-area:note/);
+  assert.match(rule(mobile, '  #email-table td.cell-password'), /grid-area:password/);
+  assert.match(rule(mobile, '  #email-table tr:has(.note-empty):has(details[open])'), /"health password password password" ". actions actions actions"/);
+});
+
+test('mobile card overrides desktop cell stripes and hover backgrounds, and selects the whole card', () => {
+  assert.match(baseCss, /\.table tr:nth-child\(even\) td\s*\{\s*background:/);
+  assert.match(baseCss, /\.table tr:hover td\s*\{\s*background:/);
+  // The ID selector wins over both desktop rules, including hover on touch devices.
+  assert.equal(rule(mobile, '  #email-table tr td'), 'background:transparent');
+  assert.equal(rule(mobile, '  #email-table tr:has(.check-col input:checked)'), 'background:var(--primary-selected)');
+  const start = css.indexOf('  #email-table tr td{');
+  assert.ok(css.lastIndexOf('@media(max-width:768px){', start) > css.indexOf('/* ===== 手机布局 v2'));
 });

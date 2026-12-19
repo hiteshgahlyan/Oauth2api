@@ -1522,7 +1522,7 @@
   function renderSidebar() {
     const root=$('#side-groups'); if(!root)return
     root.innerHTML=['all',...getGroups()].map(g=>`<button data-group="${escapeHtml(g)}" class="${state.groupFilter===g?'active':''}"><span class="group-name">${escapeHtml(g==='all'?'全部邮箱':g)}</span><span class="group-count">${getEmailData().filter(i=>g==='all'||i.group===g).length}</span></button>`).join('')
-    $('#health-bar').innerHTML=`<button data-health="" class="${!state.healthFilter?'active':''}">全部 <b>${getEmailData().length}</b></button>`+Object.entries(healthLabel).map(([k,v])=>`<button data-health="${k}" class="${state.healthFilter===k?'active':''}"><span class="status-dot ${k}">●</span> ${v} <b>${getEmailData().filter(i=>health(i)===k).length}</b></button>`).join('')
+    $('#health-bar').innerHTML=`<button data-health="" class="${!state.healthFilter?'active':''}"><span class="health-label">全部</span> <b>${getEmailData().length}</b></button>`+Object.entries(healthLabel).map(([k,v])=>`<button data-health="${k}" class="${state.healthFilter===k?'active':''}"><span class="health-label"><span class="status-dot ${k}">●</span> ${v}</span> <b>${getEmailData().filter(i=>health(i)===k).length}</b></button>`).join('')
   }
   function page(name) {
     showAccountSection()
