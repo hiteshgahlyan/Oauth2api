@@ -1204,6 +1204,12 @@ input[type="checkbox"] {
   left: 50%;
   z-index: 300;
   transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  cursor: pointer;
   padding: 11px 18px;
   border-radius: var(--radius);
   background: rgba(48, 49, 51, .92);
@@ -1691,7 +1697,6 @@ input[type="checkbox"] {
   }
 
   .toast {
-    width: calc(100vw - 32px);
     text-align: center;
   }
 }

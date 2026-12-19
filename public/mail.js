@@ -160,6 +160,10 @@
     toast.textContent = message
     toast.style.display = 'block'
     clearTimeout(showToast.timer)
+    toast.onclick = () => {
+      clearTimeout(showToast.timer)
+      toast.style.display = 'none'
+    }
     showToast.timer = setTimeout(() => { toast.style.display = 'none' }, Math.min(9000, 2200 + String(message).length * 60))
   }
 

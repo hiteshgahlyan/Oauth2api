@@ -49,11 +49,6 @@
   .mobile-nav{display:none!important}
   #main-nav{position:fixed;left:0;right:0;bottom:0;z-index:100;display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin:0;background:#fff;border-top:1px solid #e5e7eb;padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
   #main-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:56px;padding:6px 2px;font-size:13px;text-align:center;border-radius:10px}
-  #main-nav button::before{font-size:20px;line-height:1}
-  #main-nav button[data-page=account]::before{content:"✉"}
-  #main-nav button[data-page=domain]::before{content:"◎"}
-  #main-nav button[data-page=otp]::before{content:"＃"}
-  #main-nav button[data-page=settings]::before{content:"⚙"}
   #main-nav button.active{font-weight:700}
   .workspace{padding:14px 12px calc(84px + env(safe-area-inset-bottom));height:auto;overflow:visible;width:100%}
   h2{font-size:20px;margin:6px 0 14px}
@@ -135,7 +130,7 @@
   .otp-sound{width:100%;padding:4px 0}
   .otp-big{font-size:46px}
   .otp-record{padding:14px}
-  #toast{left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));text-align:center}
+  #toast{top:auto;left:12px;right:12px;bottom:calc(84px + env(safe-area-inset-bottom));transform:none;width:fit-content;max-width:calc(100vw - 24px);margin-inline:auto;text-align:center}
 }
 @media(max-width:768px){
   .table-card{min-height:0}
@@ -159,31 +154,30 @@
   body.has-selection .workspace{padding-bottom:calc(148px + env(safe-area-inset-bottom))}
   h2{font-size:19px;margin:4px 2px 10px}
   /* 底部导航：SVG 图标替掉字符 */
-  #main-nav button::before{content:none}
   #main-nav button{min-height:54px;font-size:12px;gap:3px;color:#7a828f}
   .nav-icon{display:block;width:23px;height:23px}
   #main-nav button.active{color:var(--primary);background:var(--primary-soft)}
 
   /* --- 账号页头：标题+⋯ / 搜索+导入 / 全选+分组+条数 --- */
-  .topbar{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:center;padding:0 0 10px;min-height:0}
+  .topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:0 0 10px;min-height:0}
   .topbar-controls{display:contents}
-  .mobile-page-head{grid-column:1/5;display:flex;align-items:center;justify-content:space-between}
+  .mobile-page-head{grid-column:1/5;grid-row:1;display:flex;align-items:center;justify-content:space-between}
   .mobile-page-head h2{margin:2px}
   .mobile-more-btn{width:44px;height:44px;border:0;background:none;border-radius:10px;color:#424b5c;display:grid;place-items:center;cursor:pointer}
   .mobile-more-btn svg{width:24px;height:24px}
-  .search-control{grid-column:1/4;min-height:44px;height:44px;padding:0 12px;border-radius:12px;background:#eef0f4;border:0}
+  .search-control{grid-column:1/4;grid-row:2;min-width:0;min-height:44px;height:44px;padding:0 12px;border-radius:12px;background:#eef0f4;border:0}
   .search-control input{height:42px;background:none;font-size:16px}
   .search-control span{font-size:18px}
-  #import-open{grid-column:4;min-height:44px;padding:0 16px;font-size:15px;font-weight:650;border-radius:12px;white-space:nowrap}
-  .mobile-select-all{display:grid;place-items:center;width:44px;height:44px;margin-left:-6px;cursor:pointer}
-  .topbar-controls .inline-field{grid-column:2/4;display:block}
+  #import-open{grid-column:4;grid-row:2;min-height:44px;padding:0 16px;font-size:15px;font-weight:650;border-radius:12px;white-space:nowrap}
+  .mobile-select-all{grid-column:1;grid-row:3;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;white-space:nowrap;cursor:pointer}
+  .mobile-select-all input{order:-1;margin:0}
+  .topbar-controls .inline-field{grid-column:2/4;grid-row:3;min-width:0;display:block}
   .topbar-controls .inline-field>span{display:none}
   .topbar-controls select{width:100%;height:44px;min-height:44px;font-size:15px!important;border-radius:10px;padding:0 10px}
-  .record-count{grid-column:4;width:auto;font-size:13px;color:#8a91a0;text-align:right;white-space:nowrap}
-  /* 统计一行 chips 横滑 */
-  .health-bar{display:flex;gap:8px;overflow-x:auto;flex-wrap:nowrap;margin:0 -12px 12px;padding:2px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  .health-bar::-webkit-scrollbar{display:none}
-  .health-bar button{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border-radius:99px;font-size:14px;background:#fff}
+  .record-count{grid-column:4;grid-row:3;width:auto;font-size:13px;color:#8a91a0;text-align:right;white-space:nowrap}
+  /* 统计 chips 随可用宽度换行，数量增长时也不裁切。 */
+  .health-bar{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:2px 0}
+  .health-bar button{flex:0 1 auto;max-width:100%;overflow-wrap:anywhere;display:flex;align-items:center;gap:6px;min-height:44px;padding:8px 16px;border-radius:99px;font-size:14px;background:#fff}
   .health-bar button b{font-weight:700;color:#202633}
   .health-bar button.active{background:var(--primary);border-color:var(--primary);color:#fff}
   .health-bar button.active b{color:#fff}
@@ -213,16 +207,17 @@
 
   /* --- 邮箱卡片：三行紧凑 --- */
   #email-table tbody{gap:8px}
-  #email-table tr{grid-template-columns:32px auto minmax(0,1fr) auto;grid-template-areas:"check email email health" ". group note note" ". password password actions";gap:2px 8px;padding:10px 12px 8px;border-radius:14px;align-items:center}
+  /* 地址跨到末列，避免操作按钮的固有宽度挤占地址；健康点放到分组行。 */
+  #email-table tr{grid-template-columns:32px minmax(0,1fr) minmax(0,1fr) auto;grid-template-areas:"check email email email" "health group note note" ". password password actions";gap:2px 8px;padding:10px 12px 8px;border-radius:14px;align-items:center}
   #email-table .check-col{grid-area:check;display:grid;place-items:center;min-height:44px}
   #email-table .seq-cell{grid-area:health}
   #email-table .cell-email{grid-area:email;font-size:15px}
-  #email-table .cell-email .copy-cell{gap:4px}
-  #email-table .cell-email .copy-cell span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #email-table .cell-email .copy-cell{gap:4px;min-width:0;width:100%}
+  #email-table .cell-email .email-open{flex:1 1 0;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.5}
   #email-table td[data-label]::before{content:none}
   #email-table td[data-label]{display:block}
   #email-table .tag-cell{grid-area:group}
-  #email-table .tag{min-width:0;height:24px;padding:0 8px;font-size:12px;border-radius:7px;white-space:nowrap}
+  #email-table .tag{min-width:0;max-width:100%;min-height:24px;height:auto;padding:3px 8px;font-size:12px;border-radius:7px;white-space:normal;overflow-wrap:anywhere}
   #email-table .cell-note{grid-area:note;font-size:13px;color:#8a91a0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #email-table .note-empty{display:none}
   #email-table .cell-password{grid-area:password}
@@ -235,7 +230,7 @@
   #email-table .actions details{flex:none}
   #email-table .actions summary{min-height:44px;padding:0 12px;font-size:14px;border-radius:10px;list-style:none}
   #email-table .actions details[open]{position:static}
-  #email-table tr:has(details[open]){grid-template-areas:"check email email health" ". group note note" ". password password password" ". actions actions actions"}
+  #email-table tr:has(details[open]){grid-template-areas:"check email email email" "health group note note" ". password password password" ". actions actions actions"}
   #email-table .actions:has(details[open]){flex-wrap:wrap;justify-content:flex-start}
   #email-table .actions details[open]{flex:1 1 100%}
   #email-table .actions details[open] .link-btn{display:inline-flex;align-items:center;width:auto;margin:6px 6px 0 0}

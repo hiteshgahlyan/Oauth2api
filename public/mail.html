@@ -16,7 +16,7 @@
     <div class="spinner"></div>
   </div>
 
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" title="点击关闭"></div>
 
   <div class="access-gate" id="access-gate" hidden>
     <form class="access-card" id="access-form" autocomplete="off">
@@ -143,7 +143,7 @@
             <h2>微软邮箱</h2>
             <button class="mobile-more-btn" id="mobile-more" type="button" aria-label="更多操作" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
           </div>
-          <label class="mobile-select-all" id="mobile-select-all-slot" title="全选当前筛选"></label>
+          <label class="mobile-select-all" id="mobile-select-all-slot" for="select-all" title="全选当前筛选"><span>全选</span></label>
           <div class="search-control">
             <span>⌕</span>
             <input id="search-input" type="text" placeholder="搜索邮箱地址...">
